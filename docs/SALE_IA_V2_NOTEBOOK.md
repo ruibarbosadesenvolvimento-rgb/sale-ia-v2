@@ -964,3 +964,181 @@ Usar **Render Free para o backend Node.js + Neon Free para PostgreSQL**, ambos c
 - Neon — limites do plano Free: https://neon.com/docs/introduction/pro-plan
 - Northflank — preço Sandbox e divergência sobre cartão: https://northflank.com/pricing e https://northflank.com/docs/v1/application/billing/pricing-on-northflank
 - Koyeb — exigência de cartão: https://www.koyeb.com/docs/faqs/pricing
+
+<!-- RELATORIO-GERAL-SALE-IA-V2-2026-12-18 -->
+
+# Relatorio geral e plano de conclusao — SALE-IA V2
+**Atualizacao: 18/12/2026**
+
+## 1. Objetivo central
+
+Concluir e estabilizar o SALE-IA V2 como uma plataforma integrada de automacao comercial, preservando os modulos existentes e validando cada fluxo com integracoes reais.
+
+A conclusao de um modulo depende de funcionamento comprovado, nao apenas de codigo criado, tela implementada ou tarefa marcada como concluida.
+
+## 2. Escopo de modulos
+
+Manter e preservar:
+- RB Factory Sites.
+- Afiliados IA, incluindo os fluxos existentes de Qwen.
+- Mercado Livre e Dropshipping.
+- Social Media Factory IA.
+- Blog Factory.
+- Factory Ebooks IA.
+- Frei Canecas / Poços Brindes.
+- Core, autenticacao, banco de dados, filas, pagamentos e infraestrutura.
+
+**Fora do escopo:** Bar da XV. Nao incluir em auditorias, planejamento ou alteracoes do SALE-IA V2.
+
+Nao reconstruir modulos funcionais sem necessidade comprovada. Priorizar correcoes e integracoes incrementais.
+
+## 3. Estado de integracao no GitHub — referencia historica
+
+Os itens abaixo representam o estado registrado na ultima verificacao documentada. Consultar novamente o GitHub antes de qualquer merge ou decisao.
+
+- PR #97: fluxo RB Factory Sites integrado, conforme registro anterior.
+- PR #101: implementacao de Cloudflare Tunnel para hospedagem no notebook. Branch registrada: `feat/rb-factory-cloudflare-notebook-host`. Commit consultado: `28ddf9de1423a8456fdc35c8e6d6c7c64facd887`. Workflows de CI consultados estavam aprovados nesse commit. A PR ainda estava aberta na ultima verificacao.
+- PR #100: versao anterior da implementacao de tunel; comparar com #101 antes de integrar.
+- PR #99: correcao de checkout PIX atomico; verificar estado e diferencas antes de integrar.
+- PR #94: geracao de PIX; estava aberta e marcada como nao mergeable na ultima verificacao. Comparar com #99 antes de qualquer decisao.
+
+Nao presumir que PR aberta, CI aprovado ou codigo presente significa funcionalidade em producao.
+
+## 4. RB Factory Sites — prioridade de producao
+
+A estrategia registrada e utilizar o notebook ligado 24 horas como servidor, Node.js como backend, SQLite local como banco inicial, Cloudflare Tunnel para acesso externo e Netlify para publicar os sites gerados.
+
+Fluxo obrigatorio de conclusao:
+1. Receber cidade e segmento.
+2. Prospectar empresas automaticamente.
+3. Identificar empresas sem website adequado.
+4. Calcular score da oportunidade.
+5. Gerar demonstracao de site com IA.
+6. Executar controle de qualidade.
+7. Manter demonstracao pendente de aprovacao humana.
+8. Gerar proposta somente apos aprovacao e validacao dos criterios comerciais.
+9. Publicar demonstracao via API da Netlify.
+10. Registrar lead e projeto no banco.
+11. Confirmar que a URL publica abre e apresenta o site corretamente.
+
+### Infraestrutura e dominio
+
+- Notebook: equipamento previsto para permanecer ligado 24 horas.
+- Backend: Node.js, porta local 3000.
+- Banco inicial: SQLite local.
+- Exposicao externa: Cloudflare Named Tunnel.
+- Publicacao dos sites gerados: Netlify.
+- Dominio em avaliacao: `freicanecaspersonalizadas.com.br`.
+- Subdominio pretendido: `rb-sites.freicanecaspersonalizadas.com.br`.
+
+A PR #101 contem a implementacao do launcher de tunel registrada anteriormente. O launcher depende de `CLOUDFLARE_TUNNEL_TOKEN`, executa o build, verifica `dist/src/server.js` e inicia o servidor local e o tunel.
+
+**Pendencias que precisam de verificacao real:**
+- Confirmar integracao da PR escolhida.
+- Configurar e validar o Named Tunnel.
+- Configurar DNS do subdominio.
+- Configurar Cloudflare Access.
+- Preservar os registros DNS da Nuvemshop e do e-mail.
+- Validar acesso externo ao backend.
+- Validar publicacao real pela Netlify.
+- Abrir a URL publica e conferir o conteudo.
+
+Nao trocar nameservers nem alterar DNS raiz ou `www` sem inventariar e preservar todos os registros atuais, inclusive MX, SPF, DKIM e DMARC. A loja Nuvemshop deve continuar funcionando.
+
+Nao considerar Quick Tunnel uma solucao definitiva de producao.
+
+## 5. Centralizacao da conta Google
+
+Objetivo: facilitar o controle administrativo das integracoes Google usando uma conta administrativa dedicada e um projeto central no Google Cloud.
+
+Nome sugerido do projeto: `SALE-IA-V2-CORE`.
+
+Organizacao recomendada:
+- APIs habilitadas conforme necessidade de cada modulo.
+- Credenciais separadas por integracao e ambiente.
+- OAuth2 para servicos que exigem autorizacao de usuario.
+- Restricoes de API e de origem nas chaves quando suportadas.
+- Controle de consumo e faturamento.
+- Autenticacao em duas etapas.
+- Segredos somente em variaveis de ambiente ou cofre apropriado.
+
+Nao reutilizar uma unica API key para todos os servicos. Nunca inserir tokens, secrets ou arquivos `.env` no GitHub.
+
+Pontos especificos:
+- Google Places: verificar projeto, API habilitada, chave e requisito de billing.
+- YouTube: configurar OAuth2 e permissoes necessarias.
+- Google Business Profile: verificar elegibilidade e aprovacao de acesso.
+- Outros servicos Google: habilitar somente quando o modulo realmente precisar.
+
+A centralizacao da conta Google nao substitui contas e autorizacoes de provedores externos, como GitHub, Netlify, Cloudflare, Meta, TikTok, Pinterest, Mercado Livre, Hotmart, Qwen, OpenAI e Evolution API.
+
+## 6. Pendencias por modulo
+
+### Afiliados IA
+Preservar o modulo atual e seus fluxos Qwen. Validar cadastro, portal, rastreamento, atribuicao de vendas, comissoes, saques, webhooks e conciliacao com eventos reais dos parceiros.
+
+### Mercado Livre e Dropshipping
+Validar fornecedores, catalogo, custo total, frete, margem, demanda, integracoes externas, anuncios e vendas reais. Confirmar funcionamento dos agendamentos e alertas. Nao habilitar automacoes de compra ou publicacao sem controles adequados.
+
+### Social Media Factory IA
+Validar autorizacoes reais, aplicativos de desenvolvedor, OAuth, callbacks HTTPS, tokens, calendario, agendamento, logs e publicacao real nas redes previstas: Instagram, Facebook, TikTok, YouTube, Google Business Profile e Pinterest. Testar limites e frequencia de publicacao por rede.
+
+### Blog Factory
+Validar feeds, geracao de artigos, revisao, integracao WordPress, credenciais, publicacao e agendamento. Confirmar funcionamento com credenciais reais, sem expor senhas.
+
+### Factory Ebooks IA
+Validar fluxo completo de geracao, revisao, capa, exportacao, entrega e comercializacao. Nao considerar integracao de publicacao na Amazon KDP implementada sem teste e evidencia especificos.
+
+### Frei Canecas / Poços Brindes
+Validar catalogo, clientes, orcamentos, pedidos, pagamentos, estoque e vendas. Distinguir operacao comercial externa de funcionalidades efetivamente integradas ao SALE-IA V2.
+
+### Core e infraestrutura
+Validar autenticacao, permissoes, banco, Redis, filas BullMQ, scheduler, Guardian, logs, recuperacao de falhas, backup e reinicio automatico. Revisar a versao do Redis e a configuracao de producao.
+
+### Pagamentos e comunicacao
+Comparar PRs #94 e #99 antes de integrar. Validar gateway PIX, webhooks, idempotencia e conciliacao. Testar Evolution API e SMTP com credenciais reais e callbacks seguros.
+
+## 7. Seguranca e operacao
+
+- Nao versionar `.env`, tokens, senhas, bancos locais ou dumps.
+- Manter backups verificaveis do SQLite.
+- Proteger endpoints administrativos.
+- Usar HTTPS e controle de acesso externo.
+- Registrar logs sem expor segredos ou dados sensiveis.
+- Validar reinicio do servidor e recuperacao de filas.
+- Monitorar consumo de APIs e limites dos provedores.
+- Preservar dados e modulos existentes durante migracoes.
+
+## 8. Ordem recomendada de execucao
+
+1. Confirmar estado atual das branches e PRs no GitHub.
+2. Comparar PRs relacionadas e integrar somente a implementacao correta.
+3. Concluir Cloudflare Tunnel, DNS do subdominio e Cloudflare Access sem interromper a Nuvemshop.
+4. Validar backend externo e banco persistente.
+5. Executar o fluxo completo do RB Factory Sites e publicar uma demonstracao real.
+6. Centralizar e validar as credenciais Google necessarias.
+7. Validar pagamentos e webhooks.
+8. Validar integracoes reais de Afiliados, Social Media, Blog, Ebooks e Mercado Livre.
+9. Executar testes integrados, backups e verificacoes de recuperacao.
+
+## 9. Criterio de conclusao
+
+Um modulo somente pode ser declarado concluido quando:
+- O fluxo funcional estiver implementado.
+- As credenciais e autorizacoes necessarias estiverem configuradas.
+- Os testes automatizados relevantes passarem.
+- O teste integrado com servicos reais for aprovado quando aplicavel.
+- Os dados persistirem corretamente.
+- Erros e logs forem tratados.
+- A evidencia de funcionamento estiver registrada neste notebook.
+
+Para RB Factory Sites, a evidencia final obrigatoria e uma URL publica funcional que abra a demonstracao gerada.
+
+Nao atribuir percentual global de conclusao sem uma verificacao objetiva de cada modulo. Diferenciar claramente: implementado, integrado, testado e operando em producao.
+
+## 10. Regra de manutencao deste notebook
+
+Atualizar este documento sempre que houver merge, alteracao de infraestrutura, nova credencial configurada, teste real aprovado ou mudanca de status de modulo.
+
+Registrar data, branch, commit, resultado do teste e pendencias. Nao marcar como concluido algo que ainda dependa de autorizacao, configuracao externa ou teste real.
+
