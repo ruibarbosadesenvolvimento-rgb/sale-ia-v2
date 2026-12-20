@@ -32,13 +32,14 @@ export class WebsiteProspectorService {
         subniche: request.subniche,
         query: `${request.niche} ${request.city || request.region || ''}`.trim(),
         status: 'RUNNING',
-        provider: 'GOOGLE_PLACES',
+        provider: businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN',
         startedAt: new Date(),
       },
     });
 
     try {
       const result = await businessProspectingManager.searchBusinesses(request);
+      const providerName = result.provider || businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN';
       
       let qualifiedCount = 0;
       let createdCount = 0;
@@ -86,7 +87,7 @@ export class WebsiteProspectorService {
               websiteOpportunityStatus: websiteStatus.opportunityStatus,
               websiteOpportunityScore: websiteStatus.opportunityScore,
               priority: websiteStatus.priority,
-              source: 'GOOGLE_PLACES',
+              source: providerName,
               sourceUrl: business.googleMapsUrl || existing.sourceUrl,
               searchId: search.id,
               prospectingDate: new Date(),
@@ -136,7 +137,7 @@ export class WebsiteProspectorService {
             rating: business.rating || 0,
             reviewCount: business.reviewCount || 0,
             photoCount: business.photoCount || 0,
-            source: 'GOOGLE_PLACES',
+            source: providerName,
             sourceUrl: business.googleMapsUrl,
             websiteStatus: websiteStatus.hasWebsite ? 'HAS_WEBSITE' : 'NO_WEBSITE',
             websiteOpportunityStatus: websiteStatus.opportunityStatus,
@@ -630,7 +631,7 @@ export class WebsiteProspectorService {
         niche: 'ALL',
         query: 'Todos os nichos em ' + (request.city || request.region || 'regiao'),
         status: 'RUNNING',
-        provider: 'GOOGLE_PLACES',
+        provider: businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN',
         startedAt: new Date()
       }
     });
@@ -676,6 +677,7 @@ export class WebsiteProspectorService {
           const result = await businessProspectingManager.searchBusinesses(
             nicheRequest
           );
+          const providerName = result.provider || businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN';
 
           console.log(
             '[RB FACTORY] Encontrados em ' +
@@ -866,7 +868,7 @@ export class WebsiteProspectorService {
                       existing.providerPlaceId,
 
                     source:
-                      'GOOGLE_PLACES',
+                      providerName,
 
                     sourceUrl:
                       business.googleMapsUrl ||
@@ -998,7 +1000,7 @@ export class WebsiteProspectorService {
                       business.photoCount || 0,
 
                     source:
-                      'GOOGLE_PLACES',
+                      providerName,
 
                     sourceUrl:
                       business.googleMapsUrl,
