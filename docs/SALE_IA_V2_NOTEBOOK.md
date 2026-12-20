@@ -974,10 +974,10 @@ Esta decisão substitui, para a primeira implantação, a recomendação anterio
 - [x] Criado scripts/start-rb-factory-tunnel.ps1: valida .env, Node/npm, cloudflared, token de Named Tunnel, dependências e build; inicia o backend; espera GET /api/health HTTP 200; inicia o túnel; grava logs em logs/; encerra os processos filhos ao sair normalmente.
 - [x] src/server.ts agora aceita HOST; o script define HOST=127.0.0.1, restringindo o backend à interface local enquanto o túnel encaminha o tráfego.
 - [x] O script não cria nem sobrescreve .env, não imprime o token, não executa migrações automáticas e não altera o banco.
-- [ ] Build/typecheck e testes do branch ainda precisam ser executados no CI; os arquivos foram commitados, mas isso não equivale a teste aprovado.
+- [x] GitHub Actions no commit desta branch: workflows `Affiliate Module CI` e `sale-ia-v2-ci` concluídos com sucesso (build, typecheck, testes e Guardian incluídos no pipeline).
 
 ### Configuração Cloudflare necessária antes de expor o serviço
-1. Criar/usar uma conta Cloudflare e adicionar um domínio controlado pelo usuário, com DNS gerenciado pela Cloudflare.
+1. Criar/usar uma conta Cloudflare. O domínio `freicanecaspersonalizadas.com.br` já atende a Nuvemshop: **não trocar nameservers nem alterar os registros raiz (`@`) e `www` usados pela loja ou pelo e-mail**. Preferir delegar somente um subdomínio dedicado (`rb-sites`) à Cloudflare, se o DNS atual permitir delegação NS; caso contrário, usar um domínio separado para o serviço.
 2. Em Zero Trust > Networks > Tunnels, criar um Named Tunnel e obter o token de execução.
 3. Configurar uma Public Hostname (ex.: subdomínio dedicado) apontando para http://127.0.0.1:3000.
 4. Criar uma aplicação Cloudflare Access para esse hostname e uma política Allow limitada ao e-mail/identidade do proprietário. Não publicar o painel administrativo sem Access.
@@ -990,8 +990,18 @@ Não usar Quick Tunnel / trycloudflare como produção: ele gera URL temporária
 - [x] Notebook 24h confirmado pelo usuário.
 - [x] cloudflared instalado localmente (versão informada pelo usuário: 2026.11.0).
 - [x] Script e suporte a HOST commitados nesta branch.
-- [ ] PR/CI aprovados.
-- [ ] Conta/domínio Cloudflare, Named Tunnel, Public Hostname e Access configurados pelo proprietário.
+- [x] PR #101 aberta e CI aprovado; merge ainda bloqueado pela regra `Protecao-main` (conta conectada sem permissão admin).
+- [ ] Conta Cloudflare, delegação DNS segura do subdomínio dedicado, Named Tunnel, Public Hostname e Access configurados pelo proprietário.
 - [ ] Token definido localmente e backend iniciado com HTTP 200.
 - [ ] Acesso HTTPS externo validado com Access.
 - [ ] Fluxo completo RB Factory Sites executado e demo publicada via Netlify; ainda não declarar produção concluída.
+
+
+### Atualização de integração — 2026-12-19
+- [x] PR #101 validada pelos dois workflows do GitHub Actions.
+- [x] PR #102 (Open Places sem cartão) validada pelos dois workflows do GitHub Actions.
+- [x] PR #103 (checkout PIX atômico) validada pelos dois workflows do GitHub Actions.
+- [x] Descrições das três PRs atualizadas com o resultado real do CI e as pendências de produção.
+- [x] Issue #104 criada para registrar a ação administrativa necessária para integrar as PRs sem desativar toda a proteção de `main`.
+- [ ] Merge das PRs: depende de administrador ou de bypass autorizado na regra `Protecao-main`.
+- [ ] Configuração de segredos e testes reais externos: dependem do proprietário; nunca inserir tokens no repositório.
