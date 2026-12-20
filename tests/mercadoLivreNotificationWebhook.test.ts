@@ -59,23 +59,19 @@ describe('Mercado Livre notification webhook durability', () => {
     expect(response.text).toBe('WEBHOOK_PERSISTENCE_FAILED');
   });
 
-  it('requeues a later notification for a resource that was already processed', async () => {
-    db.mercadoLivreWebhookEvent.findFirst.mockResolvedValue({
-      id: 'event-1',
-      processed: true,
-    });
+  it('stores a later notification as a new event even when an earlier event was processed', async () => {
+    db.mercadoLivreWebhookEvent.create.mockResolvedValue({ id: 'event-2' });
 
     const response = await request(app).post('/webhooks').send(payload);
 
     expect(response.status).toBe(200);
-    expect(db.mercadoLivreWebhookEvent.create).not.toHaveBeenCalled();
-    expect(db.mercadoLivreWebhookEvent.update).toHaveBeenCalledWith({
-      where: { id: 'event-1' },
+    expect(db.mercadoLivreWebhookEvent.findFirst).not.toHaveBeenCalled();
+    expect(db.mercadoLivreWebhookEvent.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
+        topic: 'items',
+        resourceId: payload.resource,
         processed: false,
-        processedAt: null,
         payload: expect.stringContaining('"user_id":"123456789"'),
-        createdAt: expect.any(Date),
       }),
     });
   });
