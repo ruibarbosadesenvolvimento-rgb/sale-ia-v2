@@ -66,7 +66,7 @@ export class WebsiteBrandIdentityService {
 
   private async extractFromWebsite(websiteUrl: string): Promise<Partial<BrandIdentityData> | null> {
     try {
-      const normalizedUrl = /^https?:\\/\\//i.test(websiteUrl) ? websiteUrl : `https://${websiteUrl}`;
+      const normalizedUrl = /^https?:\/\//i.test(websiteUrl) ? websiteUrl : `https://${websiteUrl}`;
       const response = await safeHttpGet(normalizedUrl, {
         timeoutMs: 10000,
         maxBytes: 2 * 1024 * 1024,
