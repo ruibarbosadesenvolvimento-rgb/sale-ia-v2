@@ -69,10 +69,20 @@ export const cadastrarProduto = async (req: Request, res: Response) => {
 
 export const gerarCopies = async (req: Request, res: Response) => {
   try {
-    const { produtoId, quantidade } = req.body;
-    const copies = await copywriterService.gerarCopies(produtoId, quantidade || 3);
+    const produtoId = req.body?.produtoId;
+    const quantidade = req.body?.quantidade === undefined ? 3 : req.body.quantidade;
+    if (typeof produtoId !== 'string' || !produtoId.trim()) {
+      return res.status(400).json({ sucesso: false, erro: 'Produto invalido' });
+    }
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 10) {
+      return res.status(400).json({ sucesso: false, erro: 'Quantidade de copies deve ser um inteiro entre 1 e 10' });
+    }
+    const copies = await copywriterService.gerarCopies(produtoId, quantidade);
     return res.json({ sucesso: true, total: copies.length, copies });
   } catch (error: any) {
+    if (error?.message === 'Produto nao encontrado') {
+      return res.status(404).json({ sucesso: false, erro: error.message });
+    }
     return res.status(500).json({ sucesso: false, erro: error.message });
   }
 };
@@ -127,8 +137,11 @@ export const receberWebhookHotmart = async (req: Request, res: Response) => {
     const resultado = await hotmartWebhookService.processarEvento(req.body);
     return res.json(resultado);
   } catch (error: any) {
-    console.error('[Webhook Hotmart] Erro:', error);
-    return res.status(500).json({ sucesso: false, erro: error.message });
+    const code = error instanceof Error ? error.message : 'HOTMART_WEBHOOK_FAILED';
+    const clientErrors = new Set(['HOTMART_TRANSACTION_ID_REQUIRED', 'HOTMART_AMOUNT_INVALID']);
+    if (clientErrors.has(code)) return res.status(400).json({ sucesso: false, erro: code });
+    console.error('[Webhook Hotmart] Erro:', code);
+    return res.status(500).json({ sucesso: false, erro: 'HOTMART_WEBHOOK_FAILED' });
   }
 };
 

@@ -1432,6 +1432,7 @@ model AfiliadoPublicacao {
   produto            AfiliadoProduto @relation(fields: [produtoId], references: [id], onDelete: Cascade)
   canal              String
   postIdExterno      String?
+  externalEventKey   String?        @unique
   dataPublicacao     DateTime       @default(now())
   status             String         @default("PENDENTE")
   cliques            Int            @default(0)
