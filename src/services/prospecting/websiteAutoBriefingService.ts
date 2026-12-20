@@ -98,7 +98,7 @@ export class WebsiteAutoBriefingService {
   private inferConversionGoal(prospect: any): string {
     const segment = (prospect.segment || prospect.category || '').toLowerCase();
     
-    if (segment.includes('restaurante') || segment.includes('hamburgueria')) {
+    if (segment.includes('restaurante') || segment.includes('hamburgueria') || segment.includes('pizzaria')) {
       return 'Reservas ou pedidos via WhatsApp';
     }
     if (segment.includes('clinica') || segment.includes('saude')) {
