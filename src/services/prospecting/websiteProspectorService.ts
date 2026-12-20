@@ -760,18 +760,15 @@ export class WebsiteProspectorService {
               }
 
               // ------------------------------------------------
-              // DETECÇÃO DA SITUAÇÃO DO SITE
+              // VERIFICAÇÃO DE DUPLICIDADE E PRESERVAÇÃO DO SITE
               // ------------------------------------------------
-              const websiteStatus =
-                await this.detectWebsiteStatus(
-                  business.website
-                );
+              const existing = await this.findDuplicate(business);
+              const effectiveWebsite = business.website || existing?.currentWebsite || null;
 
               // ------------------------------------------------
-              // VERIFICAÇÃO DE DUPLICIDADE NO BANCO
+              // DETECÇÃO DA SITUAÇÃO DO SITE
               // ------------------------------------------------
-              const existing =
-                await this.findDuplicate(business);
+              const websiteStatus = await this.detectWebsiteStatus(effectiveWebsite);
 
               if (existing) {
                 // ----------------------------------------------
@@ -837,7 +834,7 @@ export class WebsiteProspectorService {
                       existing.whatsapp,
 
                     currentWebsite:
-                      business.website ?? null,
+                      effectiveWebsite,
 
                     googleMapsUrl:
                       business.googleMapsUrl ||
