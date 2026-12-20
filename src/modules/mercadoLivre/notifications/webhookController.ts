@@ -45,7 +45,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
     userId = normalizeUserId(req.body?.user_id);
     const configuredAppId = (process.env.MERCADO_LIVRE_APP_ID || '').trim();
     const notificationAppId = String(req.body?.application_id ?? '').trim();
-    if (configuredAppId && notificationAppId && notificationAppId !== configuredAppId) {
+    if (configuredAppId && notificationAppId !== configuredAppId) {
       throw new Error('INVALID_WEBHOOK_APPLICATION');
     }
   } catch {
