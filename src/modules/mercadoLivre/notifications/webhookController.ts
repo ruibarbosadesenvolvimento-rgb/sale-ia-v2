@@ -52,19 +52,9 @@ export const handleWebhook = async (req: Request, res: Response) => {
     return res.status(400).send('INVALID_WEBHOOK');
   }
 
-  res.status(200).send('OK');
-
   try {
-    const account = await prisma.mercadoLivreAccount.findFirst({
-      where: { mlUserId: userId, isActive: true },
-      select: { id: true }
-    });
-
-    if (!account) {
-      console.warn('[ML Webhook] Conta não encontrada para usuário do evento', { userId });
-      return;
-    }
-
+    // Persistir antes do ACK: se o banco estiver indisponível, responder 5xx
+    // para que o Mercado Livre possa reenviar a notificação.
     const payload = JSON.stringify({
       topic,
       resource: resourceId,
@@ -98,10 +88,13 @@ export const handleWebhook = async (req: Request, res: Response) => {
         }
       });
     }
+
+    return res.status(200).send('OK');
   } catch (error) {
     console.error('[ML Webhook] Falha ao registrar evento', {
       requestId: (req as any).requestId,
       code: error instanceof Error ? error.message : 'WEBHOOK_PERSISTENCE_FAILED'
     });
+    return res.status(503).send('WEBHOOK_PERSISTENCE_FAILED');
   }
 };
