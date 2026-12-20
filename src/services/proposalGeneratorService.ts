@@ -28,7 +28,7 @@ export class ProposalGeneratorService {
     }
 
     const businessName = prospect.companyName || 'Sua Empresa';
-    const segment = prospect.segment || 'negócio';
+    const segment = prospect.segment || prospect.category || 'negócio';
     const city = prospect.city || 'sua cidade';
     const opportunity = prospect.websiteOpportunityStatus || 'UNKNOWN';
     const score = prospect.websiteOpportunityScore || 0;
