@@ -70,6 +70,7 @@ export class WebsiteBrandIdentityService {
       const response = await safeHttpGet(normalizedUrl, {
         timeoutMs: 10000,
         maxBytes: 2 * 1024 * 1024,
+        responseType: 'text',
         headers: { 'User-Agent': 'SaleIA-BrandAnalyzer/1.0' },
       });
 
