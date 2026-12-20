@@ -44,8 +44,8 @@ function isPublicAddress(address: string): boolean {
     if (expanded.length !== 8) return false;
     const first = Number.parseInt(expanded[0], 16);
     const second = Number.parseInt(expanded[1], 16);
-    return (first & 0xe000) === 0x2000 &&
-      !(first === 0x2001 && (second === 0x0db8 || second === 0x0002));
+    return (first & 0xe000) === 0x2000 && first !== 0x2002 &&
+      !(first === 0x2001 && (second <= 0x01ff || second === 0x0db8));
   }
 
   return false;
