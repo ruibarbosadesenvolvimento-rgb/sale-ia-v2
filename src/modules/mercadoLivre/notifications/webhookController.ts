@@ -69,14 +69,17 @@ export const handleWebhook = async (req: Request, res: Response) => {
       orderBy: { createdAt: 'desc' }
     });
 
-    if (existingEvent?.processed) {
-      return res.status(200).send('OK');
-    }
-
     if (existingEvent) {
+      // O mesmo recurso pode gerar novas notificações após uma sincronização
+      // anterior. Reabrir a fila evita descartar atualizações posteriores.
       await prisma.mercadoLivreWebhookEvent.update({
         where: { id: existingEvent.id },
-        data: { processed: false, payload }
+        data: {
+          processed: false,
+          processedAt: null,
+          payload,
+          createdAt: new Date(),
+        }
       });
     } else {
       await prisma.mercadoLivreWebhookEvent.create({
