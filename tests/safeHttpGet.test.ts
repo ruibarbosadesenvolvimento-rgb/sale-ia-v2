@@ -1,10 +1,11 @@
-const mockAxios = { get: jest.fn() };
-jest.mock('axios', () => ({ __esModule: true, default: mockAxios }));
+jest.mock('axios', () => ({ __esModule: true, default: { get: jest.fn() } }));
 jest.mock('dns/promises', () => ({ lookup: jest.fn() }));
 
+import axios from 'axios';
 import { lookup } from 'dns/promises';
 import { safeHttpGet } from '../src/utils/safeHttpGet';
 
+const mockAxios = axios as any;
 const mockLookup = lookup as jest.Mock;
 
 describe('safeHttpGet SSRF protection', () => {
