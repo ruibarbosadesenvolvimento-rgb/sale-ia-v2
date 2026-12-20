@@ -1,7 +1,7 @@
 const mockDb = {
   websiteProspect: { findMany: jest.fn(), update: jest.fn() },
   websiteDemo: { findUnique: jest.fn(), update: jest.fn() },
-  lead: { findFirst: jest.fn(), create: jest.fn() },
+  lead: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
   websiteProject: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
 };
 
@@ -107,6 +107,34 @@ describe('RB Factory Sites production flow', () => {
       success: false, error: 'NETLIFY_NOT_CONFIGURED',
       proposalId: 'proposal-3', leadId: 'lead-3', projectId: 'project-3',
     }));
+  });
+
+  it('reuses the prospect linked lead on a publication retry even without contact details', async () => {
+    mockDb.websiteDemo.findUnique.mockResolvedValue({
+      id: 'demo-linked-lead', prospectId: 'prospect-linked-lead', status: 'READY', version: 1,
+      sourceCode: '<html><body>Demo</body></html>',
+      previewData: JSON.stringify({ qualityReview: { overallScore: 8.8, criticalIssues: [] }, assets: [] }),
+      prospect: {
+        id: 'prospect-linked-lead',
+        companyName: 'Empresa sem contato',
+        phone: null,
+        email: null,
+        linkedLeadId: 'lead-linked-existing',
+        websiteOpportunityScore: 88,
+      },
+    });
+    (proposalGeneratorService.generateProposal as jest.Mock).mockResolvedValue({ id: 'proposal-linked' });
+    mockDb.lead.findUnique.mockResolvedValue({ id: 'lead-linked-existing' });
+    mockDb.websiteProject.findFirst.mockResolvedValue(null);
+    mockDb.websiteProject.create.mockResolvedValue({ id: 'project-linked', status: 'PLANNING', publicUrl: null });
+    (netlifyDeploymentService.isConfigured as jest.Mock).mockReturnValue(false);
+
+    const res = response();
+    await rbFactorySitesPipelineController.approveAndPublish({ params: { demoId: 'demo-linked-lead' } } as any, res);
+
+    expect(mockDb.lead.findUnique).toHaveBeenCalledWith({ where: { id: 'lead-linked-existing' } });
+    expect(mockDb.lead.create).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
   });
 
   it('requires a passed quality gate before owner approval can trigger proposal or publication', async () => {
