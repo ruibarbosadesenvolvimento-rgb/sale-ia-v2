@@ -330,6 +330,7 @@ const providers = this.imageProviders
       const res = await safeHttpGet(asset.url, {
         timeoutMs: 8000,
         maxBytes: 64 * 1024,
+        responseType: 'arraybuffer',
         headers: { 'User-Agent': UA, Range: 'bytes=0-2047' },
       });
       if (res.status >= 400) { issues.push('HTTP ' + res.status); return { valid: false, issues, reason: 'HTTP ' + res.status }; }
