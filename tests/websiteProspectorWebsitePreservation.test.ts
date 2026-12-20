@@ -9,6 +9,7 @@ jest.mock('../src/services/prospecting/providers/businessProspectingManager', ()
   businessProspectingManager: {
     searchBusinesses: jest.fn(),
     getBusinessDetails: jest.fn(),
+    getActiveProvider: jest.fn(() => ({ name: 'OPEN_PLACES' })),
   },
 }));
 
@@ -39,6 +40,7 @@ describe('Website prospecting keeps known website data', () => {
     });
     db.websiteProspect.update.mockResolvedValue({});
     (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({
+      provider: 'OPEN_PLACES',
       businesses: [{
         name: 'Empresa Conhecida',
         providerPlaceId: 'place-1',
@@ -73,6 +75,7 @@ describe('Website prospecting keeps known website data', () => {
         currentWebsite: 'https://empresa.example',
         websiteStatus: 'HAS_WEBSITE',
         websiteOpportunityStatus: 'WEBSITE_GOOD',
+        source: 'OPEN_PLACES',
       }),
     }));
   });
