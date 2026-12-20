@@ -1,6 +1,6 @@
 // src/services/website/websiteImageService.ts
 import { GeneratedImageProvider } from './imageProviders/generatedImageProvider';
-import axios from 'axios';
+import { safeHttpGet } from '../../utils/safeHttpGet';
 import { DesignSystem, PRD } from '../../types/websiteV2';
 import { ImageProvider } from './imageProviders/imageProvider';
 import { pexelsImageProvider } from './imageProviders/pexelsImageProvider';
@@ -324,19 +324,14 @@ const providers = this.imageProviders
       issues.push('URL invalida (nao http)');
       return { valid: false, issues, reason: 'URL invalida' };
     }
-    // Valida por HEAD; alguns CDNs bloqueiam HEAD, então tenta GET sem descarregar o arquivo inteiro.
+    // A URL da imagem pode vir de provedor ou do cliente: validar DNS/redirects
+    // antes de buscar para impedir SSRF contra a máquina que hospeda o SALE-IA.
     try {
-      let res = await axios.head(asset.url, { timeout: 8000, headers: { 'User-Agent': UA }, maxRedirects: 3, validateStatus: (status: number) => status < 500 });
-      if (res.status === 405 || res.status === 403 || res.status === 404) {
-        res = await axios.get(asset.url, {
-          timeout: 8000,
-          headers: { 'User-Agent': UA, Range: 'bytes=0-2047' },
-          responseType: 'arraybuffer',
-          maxContentLength: 64 * 1024,
-          maxRedirects: 3,
-          validateStatus: (status: number) => status < 500
-        });
-      }
+      const res = await safeHttpGet(asset.url, {
+        timeoutMs: 8000,
+        maxBytes: 64 * 1024,
+        headers: { 'User-Agent': UA, Range: 'bytes=0-2047' },
+      });
       if (res.status >= 400) { issues.push('HTTP ' + res.status); return { valid: false, issues, reason: 'HTTP ' + res.status }; }
       const ct = String(res.headers['content-type'] || asset.mime || '').toLowerCase();
       if (ct && !/image\/(jpeg|jpg|png|webp|gif|svg)/.test(ct)) {
