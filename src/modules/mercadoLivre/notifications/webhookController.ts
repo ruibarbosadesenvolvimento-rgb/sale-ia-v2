@@ -70,7 +70,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
     });
 
     if (existingEvent?.processed) {
-      return;
+      return res.status(200).send('OK');
     }
 
     if (existingEvent) {
