@@ -1,6 +1,6 @@
 ﻿// src/services/prospecting/websiteBrandIdentityService.ts
 
-import axios from 'axios';
+import { safeHttpGet } from '../../utils/safeHttpGet';
 import { prisma } from '../../modules/mercadoLivre/lib/prisma';
 import { BrandIdentityData, IdentityConfidence } from '../../types/prospecting.types';
 
@@ -66,10 +66,11 @@ export class WebsiteBrandIdentityService {
 
   private async extractFromWebsite(websiteUrl: string): Promise<Partial<BrandIdentityData> | null> {
     try {
-      const response = await axios.get(websiteUrl, {
-        timeout: 10000,
+      const normalizedUrl = /^https?:\\/\\//i.test(websiteUrl) ? websiteUrl : `https://${websiteUrl}`;
+      const response = await safeHttpGet(normalizedUrl, {
+        timeoutMs: 10000,
+        maxBytes: 2 * 1024 * 1024,
         headers: { 'User-Agent': 'SaleIA-BrandAnalyzer/1.0' },
-        maxRedirects: 3,
       });
 
       const html = response.data;
