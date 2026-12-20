@@ -146,22 +146,21 @@ class MercadoLivreWebhookWorker {
   }
 
   private async resolveAccount(event: { payload: string | null }) {
+    // Nunca associar uma notificação a "qualquer conta ativa": isso pode
+    // sincronizar dados de um vendedor diferente quando o payload estiver inválido.
     try {
-      if (event.payload) {
-        const parsed = JSON.parse(event.payload);
-        const mlUserId = parsed?.user_id ? String(parsed.user_id) : null;
-        if (mlUserId) {
-          const acc = await prisma.mercadoLivreAccount.findFirst({ where: { mlUserId, isActive: true } });
-          if (acc) return acc;
-        }
-      }
+      if (!event.payload) return null;
+      const parsed = JSON.parse(event.payload);
+      const mlUserId = parsed?.user_id ? String(parsed.user_id) : '';
+      if (!/^\\d{1,30}$/.test(mlUserId)) return null;
+
+      return prisma.mercadoLivreAccount.findFirst({
+        where: { mlUserId, isActive: true }
+      });
     } catch {
-      // payload ilegivel: usa fallback seguro
+      console.error('[MercadoLivreWebhookWorker] payload inválido; evento mantido pendente');
+      return null;
     }
-    return prisma.mercadoLivreAccount.findFirst({
-      where: { isActive: true },
-      orderBy: { createdAt: 'desc' }
-    });
   }
 }
 
