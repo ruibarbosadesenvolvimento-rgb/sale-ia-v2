@@ -23,7 +23,7 @@ function isPublicAddress(address: string): boolean {
   }
 
   if (version === 6) {
-    const normalized = address.toLowerCase().replace(/^\\[|\\]$/g, '');
+    const normalized = address.toLowerCase().replace(/^\[|\]$/g, '');
     if (normalized.startsWith('::ffff:')) {
       const mapped = normalized.slice(7);
       if (isIP(mapped) === 4) return isPublicAddress(mapped);
