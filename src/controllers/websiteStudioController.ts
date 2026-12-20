@@ -23,6 +23,7 @@ import { buildZip } from '../utils/zipUtils';
 import { websiteImportedTemplateService } from '../services/website/websiteImportedTemplateService';
 import { rbFactorySiteMaintenanceService } from '../services/website/rbFactorySiteMaintenanceService';
 import { netlifyDeploymentService } from '../services/website/netlifyDeploymentService';
+import { safeHttpGet } from '../utils/safeHttpGet';
 
 
 
@@ -329,7 +330,6 @@ export const websiteStudioController = {
       const urlToLocal: Record<string, string> = {};
       const downloadFailures: Array<{ url: string; reason: string }> = [];
 
-      const axios = (await import('axios')).default;
       const path = await import('path');
 
       // RB FACTORY: funcao local pura para extensoes (nao depende de this)
@@ -361,9 +361,11 @@ export const websiteStudioController = {
         const localPath = `assets/images/${localName}`;
 
         try {
-          const r = await axios.get(meta.sourceUrl, {
-            responseType: 'arraybuffer', timeout: 15000,
-            headers: { 'User-Agent': 'SaleIA-SiteFactory/3.0' }, maxRedirects: 3
+          const r = await safeHttpGet(meta.sourceUrl, {
+            responseType: 'arraybuffer',
+            timeoutMs: 15000,
+            maxBytes: 15 * 1024 * 1024,
+            headers: { 'User-Agent': 'SaleIA-SiteFactory/3.0' },
           });
           const buf = Buffer.isBuffer(r.data) ? r.data : Buffer.from(r.data);
           const ct = String(r.headers['content-type'] || '').toLowerCase();
