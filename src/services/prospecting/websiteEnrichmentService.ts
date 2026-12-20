@@ -14,6 +14,7 @@ export class WebsiteEnrichmentService {
       throw new Error('PROSPECT_NOT_FOUND');
     }
 
+    const providerName = prospect.source || businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN';
     const enrichment: any = {
       prospectId,
       enrichedAt: new Date().toISOString(),
@@ -54,7 +55,7 @@ export class WebsiteEnrichmentService {
           });
 
           Object.assign(enrichment.data, freshDetails);
-          enrichment.sources.push('GOOGLE_PLACES_REFRESH');
+          enrichment.sources.push(providerName + '_REFRESH');
 
           // Trabalha com os dados persistidos apos o refresh. Isso evita que
           // o retorno continue exibindo valores antigos do prospect.
@@ -72,7 +73,7 @@ export class WebsiteEnrichmentService {
 
     if (prospect.providerPlaceId) {
       enrichment.data.providerPlaceId = prospect.providerPlaceId;
-      enrichment.sources.push('GOOGLE_PLACES');
+      enrichment.sources.push(providerName);
     }
 
     if (prospect.currentWebsite) {
