@@ -64,33 +64,17 @@ export const handleWebhook = async (req: Request, res: Response) => {
       attempts: req.body?.attempts,
     });
 
-    const existingEvent = await prisma.mercadoLivreWebhookEvent.findFirst({
-      where: { topic, resourceId },
-      orderBy: { createdAt: 'desc' }
+    // Cada entrega recebe seu próprio registro. O provedor pode notificar
+    // várias alterações do mesmo recurso; reutilizar uma linha processada (ou
+    // em processamento) cria uma condição de corrida e pode perder atualizações.
+    await prisma.mercadoLivreWebhookEvent.create({
+      data: {
+        topic,
+        resourceId,
+        payload,
+        processed: false,
+      }
     });
-
-    if (existingEvent) {
-      // O mesmo recurso pode gerar novas notificações após uma sincronização
-      // anterior. Reabrir a fila evita descartar atualizações posteriores.
-      await prisma.mercadoLivreWebhookEvent.update({
-        where: { id: existingEvent.id },
-        data: {
-          processed: false,
-          processedAt: null,
-          payload,
-          createdAt: new Date(),
-        }
-      });
-    } else {
-      await prisma.mercadoLivreWebhookEvent.create({
-        data: {
-          topic,
-          resourceId,
-          payload,
-          processed: false,
-        }
-      });
-    }
 
     return res.status(200).send('OK');
   } catch (error) {
