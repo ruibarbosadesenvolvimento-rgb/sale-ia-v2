@@ -152,7 +152,7 @@ class MercadoLivreWebhookWorker {
       if (!event.payload) return null;
       const parsed = JSON.parse(event.payload);
       const mlUserId = parsed?.user_id ? String(parsed.user_id) : '';
-      if (!/^\\d{1,30}$/.test(mlUserId)) return null;
+      if (!/^\d{1,30}$/.test(mlUserId)) return null;
 
       return prisma.mercadoLivreAccount.findFirst({
         where: { mlUserId, isActive: true }
