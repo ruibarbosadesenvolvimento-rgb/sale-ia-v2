@@ -55,7 +55,10 @@ export class WebsiteProspectorService {
         if (existing) {
           duplicateCount++;
           updatedCount++;
-          const websiteStatus = await this.detectWebsiteStatus(business.website);
+          // Uma resposta incompleta do provedor não deve apagar um site já conhecido
+          // nem classificar o negócio incorretamente como "sem site".
+          const effectiveWebsite = business.website || existing.currentWebsite || null;
+          const websiteStatus = await this.detectWebsiteStatus(effectiveWebsite);
 
           await prisma.websiteProspect.update({
             where: { id: existing.id },
@@ -72,7 +75,7 @@ export class WebsiteProspectorService {
               postalCode: business.postalCode || existing.postalCode,
               phone: business.phone || existing.phone,
               whatsapp: business.phone || existing.whatsapp,
-              currentWebsite: business.website ?? null,
+              currentWebsite: effectiveWebsite,
               googleMapsUrl: business.googleMapsUrl || existing.googleMapsUrl,
               description: business.description || existing.description,
               businessHours: business.businessHours || existing.businessHours,
@@ -314,7 +317,7 @@ export class WebsiteProspectorService {
         postalCode: details.postalCode || business.postalCode,
         address: details.formattedAddress || business.address,
         phone: details.phone || business.phone,
-        website: details.website ?? null,
+        website: details.website || business.website || null,
         rating: details.rating ?? business.rating,
         reviewCount: details.reviewCount ?? business.reviewCount,
         businessHours: details.businessHours || business.businessHours,
