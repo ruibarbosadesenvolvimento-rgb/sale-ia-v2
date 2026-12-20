@@ -36,7 +36,6 @@ import rbFactorySalesAutonomyRoutes from './routes/rbFactorySalesAutonomyRoutes'
 import rbFactorySiteMaintenanceRoutes from './routes/rbFactorySiteMaintenanceRoutes';
 import rbFactoryCommercialRoutes from './routes/rbFactoryCommercialRoutes';
 import authRoutes from './routes/authRoutes';
-import { startRbFactoryMaintenanceJob } from './jobs/rbFactoryMaintenanceJob';
 import { afiliadosIaRoutes } from './modules/afiliados-ia/afiliados-ia.routes';
 import { factoryEbookRoutes } from './modules/factory-ebook/factory-ebook.routes';
 import produtosRoutes from './modules/afiliados-ia/routes/produtos.routes';
@@ -45,7 +44,6 @@ import contentGeneratorRoutes from './modules/afiliados-ia/routes/contentGenerat
 import blogFactoryRoutes from './modules/blogFactory/blogFactory.routes';
 import socialMediaFactoryRoutes from './modules/social-media-factory/social-media-factory.routes';
 import { socialOAuthCallbackRouter } from './modules/social-media-factory/social-media-factory.oauth';
-import { startBlogFactoryScheduler } from './modules/blogFactory/blogFactory.scheduler';
 
 const app = express();
 
@@ -127,8 +125,6 @@ app.use('/api/mercadolivre', mlRoutes);
 app.use('/api/credenciais', credenciaisRoutes);
 app.use('/dashboard', dashboardRoutes);
 
-startRbFactoryMaintenanceJob();
-
 // ==========================================
 // ROTAS DO MÃƒÆ’Ã¢â‚¬Å“DULO AFILIADOS IA E OUTROS
 // (DEVEM VIR ANTES DO errorHandler)
@@ -149,11 +145,6 @@ app.use('/api/afiliados/conteudo', contentGeneratorRoutes);
 app.use('/api/blog-factory', blogFactoryRoutes);
 app.use('/api/social-media-factory/oauth', socialOAuthCallbackRouter);
 app.use('/api/social-media-factory', socialMediaFactoryRoutes);
-
-// Start the periodic Blog Factory cycle only when explicitly enabled.
-if (String(process.env.BLOG_FACTORY_AUTORUN_ENABLED || '').toLowerCase() === 'true') {
-  startBlogFactoryScheduler();
-}
 
 // ==========================================
 // MIDDLEWARE DE ERRO (DEVE SER O ÃƒÆ’Ã…Â¡LTIMO)
