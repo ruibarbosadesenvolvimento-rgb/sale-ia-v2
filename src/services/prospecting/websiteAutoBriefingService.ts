@@ -16,7 +16,7 @@ export class WebsiteAutoBriefingService {
 
     const briefing = {
       businessName: prospect.companyName,
-      segment: prospect.segment || prospect.segment,
+      segment: prospect.segment || prospect.category || 'empresa',
       location: {
         city: prospect.city,
         state: prospect.state,
