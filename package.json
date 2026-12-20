@@ -11,6 +11,8 @@
                     "test:rb-factory-sites":  "jest tests/rbFactorySitesPipeline.test.ts tests/proposalGeneratorService.test.ts tests/netlifyDeploymentService.test.ts --runInBand",
                     "test:silent":  "jest --coverage --runInBand --silent",
                     "test:automation":  "jest tests/automation.test.ts --runInBand",
+                    "worker:social-posting":  "tsx src/modules/social-media-factory/posting.worker.ts",
+                    "social:seed-praticos":  "tsx scripts/seed-praticos-social-brand.ts",
                     "system:audit":  "tsx tools/run-system-audit.ts",
                     "audit:full":  "tsx tools/full-debug-audit.ts",
                     "typecheck":  "prisma generate \u0026\u0026 tsc --noEmit",

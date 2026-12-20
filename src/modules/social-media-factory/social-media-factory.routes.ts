@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { createSocialAuthorizationUrl, socialOAuthConfigurationStatus } from './social-media-factory.oauth';
 import { publishQueuedSocialPost } from './social-media-factory.service';
 import { isVideoRendererAvailable } from './social-media-factory.automation';
+import socialPostingRoutes from './posting.routes';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -24,6 +25,7 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
   next();
 }
 router.use(requireAdmin);
+router.use('/posting', socialPostingRoutes);
 
 function normalizePlatform(value: unknown): Platform | null {
   const normalized = String(value || '').trim().toUpperCase().replace(/[ -]/g, '_');
@@ -259,8 +261,9 @@ router.post('/posts/:postId/schedule', async (req, res) => {
 });
 
 router.post('/posts/:postId/publish', async (req, res) => {
-  const post = await prisma.socialPost.findUnique({ where: { id: req.params.postId } });
+  const post = await prisma.socialPost.findUnique({ where: { id: req.params.postId }, include: { postingJob: true } });
   if (!post) return res.status(404).json({ error: 'Publicação não encontrada.' });
+  if (post.postingJob) return res.status(409).json({ error: 'AUTO_POST_JOB_REQUIRES_APPROVAL_AND_WORKER', jobId: post.postingJob.id });
   if (post.status === 'PUBLISHED') return res.status(409).json({ error: 'Esta publicação já foi enviada.', post });
   const result = await publishQueuedSocialPost(post.id);
   if (!result.accepted) return res.status(409).json(result);

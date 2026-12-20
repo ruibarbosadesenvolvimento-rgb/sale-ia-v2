@@ -32,4 +32,30 @@ describe('RB-Factory-Social-Media routes', () => {
     expect(response.status).toBe(401);
     expect(response.body.error).toBe('Acesso não autorizado.');
   });
+
+  it('protects Auto Post Engine routes with the existing administrative key', async () => {
+    const response = await request(app).get('/api/social-media-factory/posting/initial-brands');
+    expect(response.status).toBe(401);
+  });
+
+  it('exposes the Práticos initial brand with no products or unverified claims', async () => {
+    const response = await request(app)
+      .get('/api/social-media-factory/posting/initial-brands')
+      .set('x-sale-ia-admin-key', 'social-media-test-secret');
+    expect(response.status).toBe(200);
+    expect(response.body.brands[0].brand.name).toBe('Práticos Produtos de Limpeza');
+    expect(response.body.brands[0].brand.products).toEqual([]);
+    expect(response.body.brands[0].brand.verifiedClaims).toEqual([]);
+  });
+
+  it('keeps creative generation disabled by default', async () => {
+    const wasEnabled = process.env.SOCIAL_POSTING_ENGINE_ENABLED;
+    delete process.env.SOCIAL_POSTING_ENGINE_ENABLED;
+    const response = await request(app)
+      .post('/api/social-media-factory/posting/jobs/job-test/generate')
+      .set('x-sale-ia-admin-key', 'social-media-test-secret');
+    if (wasEnabled !== undefined) process.env.SOCIAL_POSTING_ENGINE_ENABLED = wasEnabled;
+    expect(response.status).toBe(503);
+    expect(response.body.error).toBe('ENGINE_DISABLED');
+  });
 });
