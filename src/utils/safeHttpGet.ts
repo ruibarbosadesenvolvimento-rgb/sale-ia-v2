@@ -6,6 +6,7 @@ type SafeGetOptions = {
   timeoutMs?: number;
   maxBytes?: number;
   headers?: Record<string, string>;
+  responseType?: 'arraybuffer' | 'text';
 };
 
 function isPublicAddress(address: string): boolean {
@@ -102,6 +103,7 @@ export async function safeHttpGet<T = any>(
       maxContentLength: maxBytes,
       maxBodyLength: maxBytes,
       proxy: false,
+      ...(options.responseType ? { responseType: options.responseType } : {}),
       validateStatus: () => true,
       headers: { 'User-Agent': 'SALE-IA-V2-SafeFetcher/1.0', ...options.headers },
       lookup: pinnedLookup,
