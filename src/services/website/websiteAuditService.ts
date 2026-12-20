@@ -32,6 +32,7 @@ export const websiteAuditService = {
       const response = await safeHttpGet(url, {
         timeoutMs: 10000,
         maxBytes: 2 * 1024 * 1024,
+        responseType: 'text',
         headers: { 'User-Agent': 'SALE-IA-V2-Website-Audit/1.0' }
       });
       const html = String(response.data || '');
