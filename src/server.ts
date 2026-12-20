@@ -19,6 +19,7 @@ if (process.env.NODE_ENV !== 'test') {
   server = app.listen(PORT, async () => {
     console.log(`[SERVER] Rodando na porta ${PORT}`);
     startRbFactoryMaintenanceJob();
+    mercadoLivreWebhookWorker.start();
     if (String(process.env.SOCIAL_MEDIA_FACTORY_ENABLED || '').toLowerCase() === 'true') {
       startSocialMediaFactoryScheduler();
       console.log('[SOCIAL MEDIA FACTORY] Agendador ativado.');
