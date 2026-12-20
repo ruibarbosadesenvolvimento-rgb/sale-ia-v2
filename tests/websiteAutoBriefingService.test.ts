@@ -33,5 +33,6 @@ describe('website auto briefing data fallbacks', () => {
 
     expect(briefing.segment).toBe('Pizzaria');
     expect(briefing.recommendedArchitecture).toBe('restaurant-conversion');
+    expect(briefing.conversionGoal).toBe('Reservas ou pedidos via WhatsApp');
   });
 });
