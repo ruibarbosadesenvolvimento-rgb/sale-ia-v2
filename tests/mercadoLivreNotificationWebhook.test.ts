@@ -72,6 +72,23 @@ describe('Mercado Livre notification webhook durability', () => {
     expect(db.mercadoLivreWebhookEvent.update).not.toHaveBeenCalled();
   });
 
+  it('rejects a missing or mismatched application id when one is configured', async () => {
+    process.env.MERCADO_LIVRE_APP_ID = 'app-expected';
+
+    const missing = await request(app).post('/webhooks').send({
+      ...payload,
+      application_id: undefined,
+    });
+    const mismatched = await request(app).post('/webhooks').send({
+      ...payload,
+      application_id: 'app-attacker',
+    });
+
+    expect(missing.status).toBe(400);
+    expect(mismatched.status).toBe(400);
+    expect(db.mercadoLivreWebhookEvent.findFirst).not.toHaveBeenCalled();
+  });
+
   it('rejects resources outside the official Mercado Livre API host', async () => {
     const response = await request(app)
       .post('/webhooks')
