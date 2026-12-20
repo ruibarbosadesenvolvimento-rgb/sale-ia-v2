@@ -1142,3 +1142,65 @@ Atualizar este documento sempre que houver merge, alteracao de infraestrutura, n
 
 Registrar data, branch, commit, resultado do teste e pendencias. Nao marcar como concluido algo que ainda dependa de autorizacao, configuracao externa ou teste real.
 
+## Execucao local de desenvolvimento — RB Factory Sites (2026-12-20)
+
+### Trabalho realizado nesta branch
+- [x] Backend aceita `HOST` e `PORT` explícitos; o padrão continua escutando em `0.0.0.0` para preservar o comportamento atual.
+- [x] Adicionado `scripts/start-rb-factory-tunnel.ps1`: faz build (salvo `-SkipBuild`), inicia o backend somente em `127.0.0.1`, lê o token do ambiente ou `.env` local e o passa ao processo filho via `TUNNEL_TOKEN` (sem colocá-lo nos argumentos da linha de comando), verifica `/api/health`, inicia `cloudflared` e encerra os processos filhos ao sair.
+- [x] `.env.example` documenta `HOST` e o nome `CLOUDFLARE_TUNNEL_TOKEN`; nenhum valor de credencial foi adicionado.
+- [x] Criado backup pré-alteração em `_local-backups/rb-factory-prod-20261220/` para `src/server.ts`, `.env.example` e este notebook.
+- [ ] Ainda não foi iniciado servidor, túnel, publicação ou qualquer chamada externa. Isso depende de configuração privada e do proprietário.
+
+### Verificacoes locais observadas
+- [x] `npm run test:rb-factory-sites -- --coverage=false`: aprovado, 3 suites e 21 testes.
+- [x] `npm run typecheck`: aprovado.
+- [x] `npm run build`: aprovado.
+- [x] Parser PowerShell do `scripts/start-rb-factory-tunnel.ps1`: sintaxe aprovada.
+- [ ] `npm run check:encoding`: falhou por arquivos historicos invalidos em UTF-8, principalmente relatorios e backups; nenhum deles foi alterado. O scanner nao listou os arquivos alterados nesta tarefa.
+- [ ] O script nao foi executado operacionalmente porque isso iniciaria um backend e uma conexao externa Cloudflare; nenhum deploy ou publicacao real foi feito.
+
+### Bloqueios de producao ainda abertos
+- Configurar `CLOUDFLARE_TUNNEL_TOKEN` somente no ambiente local protegido e instalar `cloudflared`.
+- Confirmar hostname publico, rota do Named Tunnel, DNS e Cloudflare Access no painel; isso nao e configuravel nem verificavel apenas pelo repositorio.
+- Configurar e validar `SALE_IA_ADMIN_KEY`, Google Places, provedor de IA e Netlify no ambiente de operacao.
+- Executar health check local e smoke test externo supervisionado, seguido de prospeccao, aprovacao humana e publicacao real de uma demo.
+- Manter a estrategia de backend em notebook/SQLite indicada acima ate uma decisao explicita de infraestrutura. Nao migrar para Render Free/PostgreSQL nem criar servico pago como parte desta alteracao.
+
+## Auto Post Engine multiempresa — 2026-12-20
+
+### Implementação nesta branch
+- Branch: `feat/auto-post-engine`. Nenhum push, merge, deploy, post real ou seed em banco foi executado.
+- Backup pré-alteração dos arquivos editáveis existentes: `_local-backups/auto-post-engine-pre-20261220/`.
+- Prisma: modelos `SocialBrand`, `SocialProduct`, `SocialPostJob` e `SocialPostMetric`, relacionamentos e migration aditiva `prisma/migrations/20261220110000_social_auto_post_engine/migration.sql`. A migration não foi aplicada ao banco local.
+- Engine: geração baseada no `aiProviderManager` existente e em fatos com fonte; seleção de ângulo; otimizador baseado em métricas observadas; aprovação com snapshot/hash; idempotência no banco e BullMQ; lock transacional; retries limitados; falhas permanentes e reconciliação de entrega incerta.
+- Publicação: job exige `socialAccountId`; registry integra os adaptadores existentes Facebook, Instagram, TikTok, YouTube, Google Business e Pinterest. LinkedIn e WhatsApp retornam `INTEGRATION_REQUIRED`. Marca inicial Práticos Produtos de Limpeza está configurada com `products: []`, sem fatos/benefícios presumidos.
+- Operação: rotas protegidas pelo middleware administrativo existente; flags do engine, scheduler e worker começam desligadas; worker independente por `npm run worker:social-posting`; runbook em `docs/SOCIAL_AUTO_POST_ENGINE_RUNBOOK.md`.
+- O catálogo `Product` existente é preservado e pode ser relacionado opcionalmente a `SocialProduct`. O seed `npm run social:seed-praticos` não foi executado.
+
+### Validação executada
+- `npm run typecheck`: aprovado (Prisma Client gerado e `tsc --noEmit` sem erros).
+- `npm run build`: aprovado (exit code 0).
+- `npx prisma validate`: aprovado.
+- SQL da migration executado em SQLite em memória com as tabelas-base referenciadas: aprovado; nenhum banco persistente foi alterado.
+- Jest específico: 5 suites, 22 testes aprovados (`socialPostingEngine`, `socialPostingRegistry`, `socialPostingScheduler`, `socialPostingMetricsOptimizer`, `socialMediaFactoryRoutes`). Jest foi executado com `--forceExit` por handles abertos pelo app existente nos testes de rotas.
+- `npx jest tests/socialMediaFactoryService.test.ts --runInBand --forceExit --coverage=false`: aprovado, 1 suite e 3 testes de recuperação de publicação legada.
+- `git diff --check`: aprovado; Git apenas avisou normalização LF/CRLF do notebook.
+- Não foi validado envio real, OAuth real, chamadas de API externas, migration aplicada ou persistência em ambiente de produção.
+
+### Configuração e ativação gradual
+- Manter `SOCIAL_POSTING_ENGINE_ENABLED=false`, `SOCIAL_POSTING_SCHEDULER_ENABLED=false` e `SOCIAL_POSTING_WORKER_ENABLED=false` até configurar banco persistente, Redis/BullMQ, OAuth por conta e provedor de IA.
+- Configurações previstas: `REDIS_URL`, `SOCIAL_POSTING_ENGINE_ENABLED`, `SOCIAL_POSTING_SCHEDULER_ENABLED`, `SOCIAL_POSTING_WORKER_ENABLED`, `SOCIAL_POSTING_WORKER_CONCURRENCY`, além das variáveis OAuth/IA existentes da Social Media Factory. Nenhum valor secreto foi incluído.
+- Aplicar migration somente após backup verificado e revisão do plano no ambiente alvo; iniciar primeiro com uma conta autorizada e aprovação humana, então habilitar scheduler/worker gradualmente conforme o runbook.
+- Bloqueios externos: credenciais OAuth e aprovações de plataforma, Redis disponível, banco de produção persistente, autorização/configuração das contas e validação supervisionada de publicação e reconciliação. LinkedIn/WhatsApp não publicam até existir integração real.
+
+
+## Execu??o aut?noma de conclus?o ? 2026-12-20
+
+- Invent?rio por m?dulo e percentuais t?cnico/operacional: `docs/SALE_IA_V2_MODULE_STATUS.md`. Percentuais s?o estimativas por evid?ncia de c?digo/testes, n?o equivalem a homologa??o.
+- Afiliados IA: copywriter n?o apresenta prova social, prazos, garantias ou benef?cios n?o documentados; quantidade de copies validada. Hotmart: `externalEventKey` ?nica, opera??o transacional e reentrega/refund idempotentes. Migration aditiva `20261220120000_affiliate_webhook_idempotency` criada e n?o aplicada.
+- Mercado Livre: sync retorna conflito quando o mesmo pedido externo aparece associado a outra conta; n?o troca `accountId`.
+- Factory Ebooks: metadata HTML escapa entrada e descreve apenas atributos fornecidos; idade n?o informada fica expl?cita. Refer?ncias de nicho/pre?o n?o s?o dados ao vivo; t?tulos s?o rascunhos sem contagens fabricadas.
+- RB Factory Sites: mantidas as altera??es locais preexistentes (`.env.example`, `src/server.ts`, script de t?nel e se??o anterior). Teste RB: 3 suites/21 testes aprovados; parser PowerShell aprovado. N?o iniciamos t?nel nem publicamos site.
+- Testes espec?ficos desta rodada: afiliados 4 suites/19 testes; pedido Mercado Livre 1 suite/2 testes; Ebook metadata/expert 1 suite/4 testes. Uma execu??o total anterior ao ?ltimo teste Ebook passou 52 suites/241 testes; o resultado final da execu??o completa mais recente ser? registrado na entrega desta rodada.
+- Credenciais continuam omitidas. Redis, Cloudflare, WordPress/feeds, Qwen/OpenAI, Mercado Livre OAuth, plataformas afiliadas, Canva, KDP e provedores de pagamento/publi-social precisam de configura??o e/ou homologa??o para opera??o real.
+- Nenhuma migration foi aplicada a banco persistente; sem pagamentos, compras, mensagens, publica??es externas, push, merge ou deploy.
