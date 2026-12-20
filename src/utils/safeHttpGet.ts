@@ -101,6 +101,7 @@ export async function safeHttpGet<T = any>(
       maxRedirects: 0,
       maxContentLength: maxBytes,
       maxBodyLength: maxBytes,
+      proxy: false,
       validateStatus: () => true,
       headers: { 'User-Agent': 'SALE-IA-V2-SafeFetcher/1.0', ...options.headers },
       lookup: pinnedLookup,
