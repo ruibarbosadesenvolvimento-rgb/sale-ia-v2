@@ -25,13 +25,21 @@ export class AmazonExpertService {
         dica: 'Use um dos nichos acima ou consulte /tendencias para ver o que esta em alta.'
       };
     }
-    return encontrado;
+    return {
+      ...encontrado,
+      origem: 'REFERENCIA_LOCAL_NAO_VERIFICADA',
+      dadosAoVivo: false,
+      aviso: 'Publico, preco, margem e potencial sao referencias locais sem validacao atual de mercado.',
+    };
   }
 
   async listarTendencias() {
     return {
-      titulo: 'Tendencias Atuais da Amazon KDP (Baseado em Best-Sellers)',
-      atualizadoEm: '2026',
+      titulo: 'Referencias locais de nicho para Amazon KDP',
+      atualizadoEm: null,
+      origem: 'REFERENCIA_LOCAL_NAO_VERIFICADA',
+      dadosAoVivo: false,
+      aviso: 'Categorias, exemplos, publicos, precos e margens abaixo nao sao dados atuais da Amazon nem evidencia de vendas.',
       categoriasEmAlta: [
         {
           categoria: 'Livros de Colorir de Capa Dura (Hardcover Coloring Books)',
@@ -203,6 +211,8 @@ export class AmazonExpertService {
       margemLucro: analise.margemLucro,
       estrutura,
       especificacoesTecnicas: estrutura.especificacoesTecnicas,
+      dadosMercadoAoVivo: false,
+      validarPrecosERequisitosNaAmazonKDP: true,
       dicasSEO: {
         titulo: 'Use palavras-chave principais no titulo + subtitulo. Ex: "Animais para Colorir: 50 Desenhos Relaxantes para Adultos"',
         descricao: 'Primeiras 200 palavras sao cruciais. Inclua palavras-chave naturalmente.',
@@ -214,66 +224,36 @@ export class AmazonExpertService {
 
   async gerarTitulosVendaveis(nicho: string, tipo: string) {
     const nichoNormalizado = String(nicho || '').trim().slice(0, 120);
-    const tipoNormalizado = String(tipo || '').trim().toLowerCase();
+    const tipoNormalizado = String(tipo || '').trim().toLowerCase().slice(0, 40);
     if (!nichoNormalizado || !tipoNormalizado) return { erro: 'Nicho e tipo obrigatorios.' };
-    const templates = [
-      '[TEMA] para Colorir: [NUMERO] Desenhos Incriveis para [PUBLICO]',
-      'O Grande Livro de [TEMA]: [NUMERO] Paginas de [BENEFICIO]',
-      'Meu Primeiro Livro de [TEMA] para Colorir',
-      '[TEMA]: [NUMERO] Desenhos Unicos para Relaxar e Criar',
-      'Colecao [TEMA]: Atividades Divertidas para [PUBLICO]',
-      '[TEMA] em [NUMERO] Paginas: [BENEFICIO] para [PUBLICO]'
-    ];
 
-    const temas: Record<string, string[]> = {
-      animais: ['Animais da Floresta', 'Animais Marinhos', 'Dinossauros', 'Borboletas', 'Gatos', 'Cachorros'],
-      natureza: ['Flores', 'Jardim Encantado', 'Paisagens', 'Arvores', 'Frutas'],
-      fantasia: ['Princesas', 'Fadas', 'Unicornios', 'Sereias', 'Dragoes'],
-      mindfulness: ['Mandalas', 'Padroes Hipnoticos', 'Meditacao Visual', 'Yoga Visual'],
-      infantil: ['Veiculos', 'Espaco Sideral', 'Super-Herois', 'Desenhos Animados']
+    const themes: Record<string, string> = {
+      animais: 'Animais',
+      natureza: 'Natureza',
+      fantasia: 'Fantasia',
+      mindfulness: 'Mindfulness',
+      infantil: 'Atividades infantis',
+      atividade: 'Atividades',
+      low_content: 'Organizacao e planejamento',
     };
-
-    const publicos: Record<string, string> = {
-      colorir: 'Adultos e Criancas',
-      atividade: 'Criancas de 4-8 anos',
-      low_content: 'Adultos Organizados'
-    };
-
-    const beneficios: Record<string, string> = {
-      colorir: 'Relaxamento e Criatividade',
-      atividade: 'Diversao e Aprendizado',
-      low_content: 'Organizacao e Produtividade'
-    };
-
-    const titulosGerados = [];
-    const nichoLower = nichoNormalizado.toLowerCase();
-    const temaBase = temas[nichoLower] || temas.animais;
-
-    for (const tema of temaBase.slice(0, 3)) {
-      for (const template of templates.slice(0, 2)) {
-        const titulo = template
-          .replace('[TEMA]', tema)
-          .replace('[NUMERO]', String(Math.floor(Math.random() * 30) + 30))
-          .replace('[PUBLICO]', publicos[tipoNormalizado] || 'Todos')
-          .replace('[BENEFICIO]', beneficios[tipoNormalizado] || 'Diversao');
-        titulosGerados.push(titulo);
-      }
-    }
-
+    const tema = themes[nichoNormalizado.toLowerCase()] || nichoNormalizado;
     return {
       nicho: nichoNormalizado,
       tipo: tipoNormalizado,
-      titulosSugeridos: titulosGerados,
+      titulosSugeridos: [
+        tema + ': Livro para Colorir',
+        'Livro de Colorir de ' + tema,
+        'Atividades de ' + tema + ' para Colorir',
+      ],
+      dadosAoVivo: false,
+      revisaoHumanaNecessaria: true,
       dicas: [
-        'Use numeros impares (ex: 51 desenhos) - convertem melhor',
-        'Inclua a palavra "para colorir" ou "atividades" no titulo',
-        'Mencione o publico-alvo (adultos, criancas, idosos)',
-        'Use palavras de beneficio (relaxante, terapeutico, divertido)',
-        'Subtitulo deve ter palavras-chave adicionais para SEO'
-      ]
+        'Inclua numero de desenhos ou paginas somente depois de validar o arquivo final.',
+        'Confirme publico-alvo, direitos de uso e requisitos atuais da Amazon KDP.',
+        'Trate estes titulos como rascunhos; nao sao previsao de vendas.',
+      ],
     };
   }
-
   async calcularPrecificacao(tipo: string, paginas: number, capaDura: boolean) {
     const tipoNormalizado = String(tipo || '').trim().slice(0, 60);
     const paginasNormalizadas = Math.max(1, Math.min(200, Math.floor(Number(paginas) || 1)));
@@ -291,7 +271,10 @@ export class AmazonExpertService {
       royaltyPorVenda: 'US$ ' + royalty.toFixed(2),
       royaltyEmReais: 'R$ ' + (royalty * 5.5).toFixed(2),
       metaVendasMensais: 50,
-      receitaMensalEstimada: 'US$ ' + (royalty * 50).toFixed(2) + ' (R$ ' + (royalty * 50 * 5.5).toFixed(2) + ')'
+      receitaMensalEstimada: 'US$ ' + (royalty * 50).toFixed(2) + ' (R$ ' + (royalty * 50 * 5.5).toFixed(2) + ')',
+      modeloEstimativoLocal: true,
+      premissas: 'Valores fixos locais, cambio estimado em R$ 5,50/US$ e 50 vendas hipoteticas; nao representa cotacao ou previsao.',
+      validarNaAmazonKDPAntesDeUsar: true
     };
   }
 
@@ -299,15 +282,13 @@ export class AmazonExpertService {
     const base = [
       'livro para colorir', 'coloring book', 'atividades para criancas',
       'livro de atividades', 'planner semanal', 'diario', 'mandala',
-      'relaxante', 'terapeutico', 'anti-estresse', 'mindfulness'
+      'relaxante', 'anti-estresse', 'mindfulness'
     ];
     const especificas = [
       nicho.toLowerCase(),
       tipo.toLowerCase(),
       'presente criativo',
       'livro grande formato',
-      '50 paginas',
-      '100 paginas',
       'capa dura'
     ];
     return [...base, ...especificas].slice(0, 7); // Amazon permite 7 keywords

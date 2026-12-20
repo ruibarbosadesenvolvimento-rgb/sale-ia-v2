@@ -6,6 +6,7 @@ type LivroMetadata = {
   paginas?: number;
   tamanho?: string;
   capa?: string;
+  faixaEtaria?: string;
 };
 
 type KeywordMap = Record<string, string>;
@@ -53,7 +54,7 @@ export class AmazonUploadAssistant {
       descricao_html: this.formatarDescricaoAmazon(normalizedMetadata),
       palavras_chave_7_slots: this.gerarKeywordsAmazon(tema),
       categorias: this.gerarCategoriasAmazon(tema),
-      faixa_etaria: '3 - 8 anos',
+      faixa_etaria: cleanText(metadataLivro.faixaEtaria, 80) || 'Nao informada',
       idioma: 'Português (Brasil)',
       dimensoes: tamanho === '6x9' ? '6 x 9 polegadas' : tamanho === '8x10' ? '8 x 10 polegadas' : '8.5 x 11 polegadas',
       tipo_capa: normalizedMetadata.capa,
@@ -62,22 +63,20 @@ export class AmazonUploadAssistant {
   }
 
   private formatarDescricaoAmazon(meta: LivroMetadata): string {
-    const tema = cleanText(meta.tema, 120);
+    const escapeHtml = (value: string) => value
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const tema = escapeHtml(cleanText(meta.tema, 120));
     const paginas = Math.max(1, Math.min(500, Number(meta.paginas) || 1));
-    const tamanho = cleanText(meta.tamanho, 20);
-    const capa = cleanText(meta.capa, 40) || 'Capa comum';
+    const tamanho = escapeHtml(cleanText(meta.tamanho, 20));
+    const capa = escapeHtml(cleanText(meta.capa, 40) || 'Capa comum');
 
-    return '<b>Descubra a magia de ' + tema + ' com este livro de colorir exclusivo!</b><br><br>' +
-           'Perfeito para ' + (capa === 'Capa Dura' ? 'presentear' : 'relaxar e se divertir') + ', este livro oferece ' + paginas + ' desenhos únicos e detalhados.<br><br>' +
-           '<b>CARACTERÍSTICAS:</b><br>' +
-           '• ' + paginas + ' desenhos exclusivos<br>' +
-           '• Formato ' + tamanho + ' polegadas<br>' +
-           '• ' + capa + ' de alta qualidade<br>' +
-           '• Papel adequado para lápis de cor, canetinhas e aquarela<br><br>' +
-           '<b>PERFEITO PARA:</b> Relaxamento, criatividade, atividade em família e presentes.<br><br>' +
-           '<b>Adquira já o seu e comece sua jornada artística!</b>';
+    return '<b>Livro de colorir sobre ' + tema + '.</b><br><br>' +
+      'Paginas informadas: ' + paginas + '.<br>' +
+      'Formato informado: ' + tamanho + ' polegadas.<br>' +
+      'Tipo de capa informado: ' + capa + '.<br><br>' +
+      'Revise o arquivo final, as detalhes do produto e os requisitos atuais da Amazon KDP antes do cadastro.';
   }
-
   private gerarKeywordsAmazon(tema: string): string[] {
     const normalized = cleanText(tema, 120).toLowerCase();
     const mapa: KeywordMap = {
