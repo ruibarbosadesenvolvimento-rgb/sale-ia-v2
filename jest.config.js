@@ -2,6 +2,7 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  reporters: ['default', '<rootDir>/tools/jest-progress-reporter.cjs'],
 
   roots: [
     '<rootDir>/src',

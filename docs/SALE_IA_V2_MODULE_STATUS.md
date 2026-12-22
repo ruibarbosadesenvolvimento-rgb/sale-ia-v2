@@ -31,3 +31,41 @@ O resultado final de Jest, typecheck, Prisma e build deve ser atualizado após a
 ## Dependências externas ainda necessárias
 
 OpenAI/Qwen, Mercado Livre OAuth, Cloudflare Tunnel, Redis externo/gerenciado quando aplicável, feeds e WordPress, plataformas afiliadas, Canva, gateways de pagamento e APIs de publicação social. Variáveis ausentes/configuradas são inventariadas no notebook; valores nunca são registrados.
+
+## Medi??o automatizada do Dashboard Central ? 2026-12-22
+
+Endpoint local autenticado `GET /dashboard/progress`; hist?rico `GET /dashboard/progress/history`. Percentuais calculados pelo servi?o a partir da exist?ncia da implementa??o, ?ltima execu??o Jest registrada (por arquivo e timestamp), typecheck/build registrados, tabelas reais do SQLite e presen?a booleana das vari?veis de integra??o. Mudan?a de arquivos ap?s a valida??o invalida evid?ncias antigas. Homologa??o permanece zero sem prova de produ??o; o escore operacional tem teto abaixo de 100% enquanto essa evid?ncia n?o existir.
+
+Medi??o inicial real observada: **62% t?cnico, 23% operacional, 43% geral consolidado, 57% restante**. Sem medi??o anterior, tend?ncia ? ?sem medi??o anterior?. Estado por m?dulo (t?cnico / operacional / consolidado): RB Factory Sites 60/23/42; Social Media Factory 55/10/33; Auto Post Engine 55/10/33; Afiliados IA/Qwen 65/25/45; Mercado Livre 55/10/33; Dropshipping 65/25/45; Blog Factory IA 55/10/33; Factory Ebooks IA 55/10/33; TikTok 65/25/45; Checkout/PIX 65/25/45; Dashboard/autentica??o 75/50/63; Infraestrutura 75/50/63. Os valores mudam com novas execu??es e configura??o; o endpoint autenticado ? a fonte atual.
+
+- Evid?ncias de testes registradas por `tools/jest-progress-reporter.cjs` em `.local-state/progress-evidence.json` (ignorado pelo Git, sem segredos). `npm run typecheck` e `npm run build` registram seus resultados via `tools/record-progress-check.ts` somente quando passam.
+- Hist?rico SQLite: modelo `ProjectProgressSnapshot` e migration `20261220180000_project_progress_history` criados. Migration **n?o aplicada**. Portanto o c?lculo atual est? dispon?vel, mas hist?rico persistente e tend?ncia entre medi??es s? ativam ap?s backup e aplica??o autorizada.
+- Dashboard: painel permanente responsivo com indicadores t?cnicos/operacionais, cart?es por m?dulo, pend?ncias e consulta de hist?rico; rotas protegidas pela chave administrativa j? existente.
+- Atalho Desktop: `SALE-IA V2 - DASHBOARD CENTRAL.lnk`, chama `scripts/start-dashboard.ps1`, detecta `/api/health`, inicia com `npm run start` quando necess?rio e abre `http://127.0.0.1:3000/dashboard`. Atalho foi criado/verificado e o script foi executado; dashboard abriu no navegador. Usa `public/favicon.ico`.
+- Valida??o local: 53 suites/245 testes Jest aprovados; typecheck, build e Prisma validate aprovados. `/api/health`, `/dashboard`, `/dashboard/auth/check` e `/dashboard/progress` retornaram HTTP 200. Redis local n?o estava ativo; filas em background ficaram indispon?veis. Nenhuma senha/chave foi exibida.
+
+## Medi??o confirmada ap?s reporter corrigido ? 2026-12-22
+
+A medi??o anterior anotada acima foi substitu?da. Ap?s a su?te Jest completa registrada corretamente (54 suites/248 testes), typecheck, build e Prisma validate finais, o endpoint autenticado calculou: **85% t?cnico, 41% operacional, 63% geral consolidado, 37% restante**. N?o existe medi??o persistida anterior; tend?ncia exibida como ?sem medi??o anterior?. Hist?rico SQLite continua pendente, pois sua migration ainda n?o foi aplicada.
+
+M?dulo | T?cnico | Operacional | Geral
+RB Factory Sites | 85% | 43% | 64%
+Social Media Factory | 80% | 30% | 55%
+Auto Post Engine | 80% | 30% | 55%
+Afiliados IA / Qwen | 90% | 45% | 68%
+Mercado Livre | 80% | 30% | 55%
+Dropshipping | 65% | 25% | 45%
+Blog Factory IA | 80% | 30% | 55%
+Factory Ebooks IA | 80% | 30% | 55%
+TikTok | 90% | 45% | 68%
+Checkout e PIX | 90% | 45% | 68%
+Dashboard e autentica??o | 100% | 70% | 85%
+Infraestrutura compartilhada | 100% | 70% | 85%
+
+A nota operacional n?o pode alcan?ar 100% sem homologa??o real. Valores de integra??o indicam somente presen?a de configura??o no ambiente, n?o credencial v?lida nem conectividade confirmada.
+
+### Como o painel pontua
+
+- T?cnico: implementa??o identificada (25 pontos), testes correspondentes aprovados e recentes (25), typecheck+build aprovados e posteriores ? altera??o (20), tabelas de persist?ncia encontradas no SQLite (10), baseline de autentica??o configurado e testes de seguran?a aprovados (10), vari?veis de integra??o presentes (at? 10). Apenas presen?a da vari?vel, sem validar valor/conectividade.
+- Operacional: health local (10), tabela do m?dulo no banco (15), testes correspondentes aprovados e atuais (20), configura??o presente proporcionalmente (at? 25), homologa??o ponta a ponta comprovada (30, atualmente n?o pontuada). Cada m?dulo geral ? a m?dia t?cnica/operacional; cada indicador global ? a m?dia simples dos m?dulos.
+- Os status s?o atualizados ao consultar o painel. Jest, typecheck e build registram evid?ncias; timestamps mais antigos que os arquivos/testes correspondentes s?o descartados.

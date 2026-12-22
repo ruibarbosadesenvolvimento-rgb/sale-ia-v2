@@ -1204,3 +1204,25 @@ Registrar data, branch, commit, resultado do teste e pendencias. Nao marcar como
 - Testes espec?ficos desta rodada: afiliados 4 suites/19 testes; pedido Mercado Livre 1 suite/2 testes; Ebook metadata/expert 1 suite/4 testes. Uma execu??o total anterior ao ?ltimo teste Ebook passou 52 suites/241 testes; o resultado final da execu??o completa mais recente ser? registrado na entrega desta rodada.
 - Credenciais continuam omitidas. Redis, Cloudflare, WordPress/feeds, Qwen/OpenAI, Mercado Livre OAuth, plataformas afiliadas, Canva, KDP e provedores de pagamento/publi-social precisam de configura??o e/ou homologa??o para opera??o real.
 - Nenhuma migration foi aplicada a banco persistente; sem pagamentos, compras, mensagens, publica??es externas, push, merge ou deploy.
+
+## Dashboard central, acesso administrativo e progresso ? 2026-12-22
+
+- Central existente em `http://127.0.0.1:3000/dashboard`, servida por `public/dashboard/index.html`; `PORT` lido pelo servidor, padr?o do projeto 3000. N?o foi criado painel paralelo.
+- Autoriza??o da API central: `src/middlewares/security.ts`, cabe?alho `x-sale-ia-admin-key`, compara em tempo constante usando `SALE_IA_ADMIN_KEY` e fallback `AFFILIATE_ADMIN_KEY`. N?o h? usu?rio/senha administrativa cadastrados no Prisma. A chave local est? configurada como texto de ambiente no `.env`; seu valor foi deliberadamente omitido. O dashboard pede a chave, valida `/dashboard/auth/check` e a conserva em `sessionStorage`. Nenhuma redefini??o foi necess?ria.
+- Atalho `SALE-IA V2 - DASHBOARD CENTRAL.lnk` criado na ?rea de Trabalho, com `public/favicon.ico`, executando `scripts/start-dashboard.ps1`. Script checa health antes de iniciar, usa `npm run start` quando o backend n?o responde, evita iniciar outra inst?ncia quando health retorna 200 e n?o inicia worker. A execu??o real abriu `http://127.0.0.1:3000/dashboard` no navegador padr?o.
+- Foram adicionados ao menu central links para Social Media Factory/Auto Post e Blog Factory, p?ginas existentes. M?dulos sem UI pr?pria continuam acess?veis por APIs e integra??es autenticadas; nenhuma interface fict?cia foi criada.
+- Painel ?PROGRESSO GERAL DO SALE-IA V2? integrado ? central. Os valores s?o calculados em `src/services/projectProgressService.ts` por evid?ncias de implementa??o, resultados Jest por arquivo, typecheck/build, tabelas encontradas no SQLite e presen?a de configura??o. Evid?ncia anterior ? ?ltima altera??o de arquivo n?o conta. Integra??o ausente ? exibida como bloqueio e homologa??o n?o ? presumida.
+- Medi??o local observada em 2026-12-22: 62% t?cnico; 23% operacional; 43% geral; 57% restante. A tend?ncia inicial ? indeterminada porque n?o h? medi??o anterior.
+- Reporter Jest em `tools/jest-progress-reporter.cjs`; scripts typecheck/build registram resultados aprovados em `.local-state/progress-evidence.json` (arquivo ignorado, sem credenciais). Painel por m?dulo e lista de bloqueios tamb?m s?o derivados da evid?ncia.
+- `ProjectProgressSnapshot` e migration aditiva `20261220180000_project_progress_history` criados. N?o aplicados ao SQLite persistente. C?lculo ao vivo funciona; consulta/hist?rico entre medi??es depende da aplica??o ap?s backup e autoriza??o.
+- Testes: 53 suites/245 testes aprovados. `npm run typecheck`, `npm run build`, `npx prisma validate`, `/api/health`, `/dashboard`, `/dashboard/auth/check` e `/dashboard/progress` aprovados localmente. Redis n?o estava ativo; backend respondeu que jobs de background foram desativados. Nenhuma migration, publica??o, altera??o de credencial, push, merge ou deploy executados.
+
+### Medi??o final din?mica ? 2026-12-22
+
+Depois de corrigir o reporter e confirmar 54 suites/248 testes aprovados, typecheck, build e Prisma validate, a API autenticada registrou: **85% t?cnico, 41% operacional, 63% geral e 37% restante**. A tend?ncia ? indeterminada at? uma medi??o hist?rica existir. O hist?rico permanece pendente da migration aditiva n?o aplicada.
+
+Por m?dulo (t?cnico / operacional / consolidado): RB Factory Sites 85/43/64; Social Media Factory 80/30/55; Auto Post Engine 80/30/55; Afiliados IA/Qwen 90/45/68; Mercado Livre 80/30/55; Dropshipping 65/25/45; Blog Factory IA 80/30/55; Factory Ebooks IA 80/30/55; TikTok 90/45/68; Checkout/PIX 90/45/68; Dashboard/autentica??o 100/70/85; Infraestrutura compartilhada 100/70/85. Os valores operacionais n?o atingem 100 sem homologa??o real. Presen?a de vari?veis conta como configura??o, n?o como credencial v?lida/conectividade.
+
+#### Pesos da pontua??o calculada
+
+T?cnico: implementa??o localizada 25; testes do m?dulo aprovados e atuais 25; typecheck e build posteriores ? altera??o 20; tabela de persist?ncia observada 10; configura??o administrativa e teste de seguran?a 10; vari?veis de integra??o presentes proporcionalmente at? 10. Operacional: health local 10; tabela persistida 15; testes atuais 20; configura??o presente at? 25; homologa??o fim a fim comprovada 30, atualmente sem pontos. Presen?a de vari?vel n?o comprova validade ou conectividade. O geral ? a m?dia de t?cnico/operacional e os globais s?o m?dias simples dos m?dulos. Evid?ncia vencida por altera??o de arquivo n?o conta.

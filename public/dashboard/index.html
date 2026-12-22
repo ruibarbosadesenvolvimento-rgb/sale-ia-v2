@@ -42,6 +42,8 @@ main{margin-left:252px;width:calc(100% - 252px);padding:28px 34px 60px}.top{disp
   </nav>
   <div class="nav-title">RB Factory · Operações</div>
   <nav class="nav">
+    <a href="/social-media-factory"><span class="ico">◉</span>Social Media Factory / Auto Post</a>
+    <a href="/blog-factory.html"><span class="ico">✎</span>Blog Factory IA</a>
     <a href="/dashboard#hunter"><span class="ico">⌁</span>RB-factory-hunter</a>
     <a href="/dashboard#plans"><span class="ico">◇</span>RB-factory-planos</a>
   </nav>
@@ -65,6 +67,19 @@ main{margin-left:252px;width:calc(100% - 252px);padding:28px 34px 60px}.top{disp
     <div class="panel-head"><h2>Saúde dos módulos</h2><span>atualização automática</span></div>
     <div id="readiness" class="readiness"></div>
     <div class="definition">Percentual = saúde operacional das consultas e serviços disponíveis. Não é percentual de código concluído.</div>
+  </section>
+  <section class="panel readiness-panel" id="projectProgressPanel">
+    <div class="panel-head"><h2>PROGRESSO GERAL DO SALE-IA V2</h2><span id="progressUpdated">aguardando evidências autenticadas</span></div>
+    <div class="grid" style="grid-template-columns:repeat(4,1fr)">
+      <div class="card"><div class="metric-label">Conclusão técnica</div><div class="metric" id="progressTechnical">—%</div></div>
+      <div class="card"><div class="metric-label">Conclusão operacional</div><div class="metric" id="progressOperational">—%</div></div>
+      <div class="card"><div class="metric-label">Geral consolidado</div><div class="metric" id="progressOverall">—%</div></div>
+      <div class="card"><div class="metric-label">Restante</div><div class="metric" id="progressRemaining">—%</div><div class="metric-note" id="progressTrend">Tendência: —</div></div>
+    </div>
+    <div id="projectProgressModules" class="readiness"></div>
+    <div class="definition">Cálculo baseado em evidências locais de código, Jest, typecheck/build, banco e configuração. Homologação real não é presumida. <a href="#progressHistory" id="progressHistoryToggle">Consultar medições anteriores</a>.</div>
+    <div id="progressBlockers" class="definition"></div>
+    <div id="progressHistory" class="definition" hidden></div>
   </section>
   <section class="content">
     <div>
@@ -122,6 +137,21 @@ async function validateAdminKey(value){const response=await fetch('/dashboard/au
 async function setAdminKey(){const current=adminKey();const entered=prompt('Informe a chave administrativa configurada no SALE_IA_ADMIN_KEY:',current);if(entered===null)return;const value=entered.trim();if(!value){sessionStorage.removeItem('saleIaAdminKey');refresh();return}try{const valid=await validateAdminKey(value);if(!valid){sessionStorage.removeItem('saleIaAdminKey');alert('Chave recusada pelo servidor. Confira SALE_IA_ADMIN_KEY (ou AFFILIATE_ADMIN_KEY, se usar o fallback) no arquivo .env e reinicie o servidor.');return}sessionStorage.setItem('saleIaAdminKey',value);await refresh()}catch(error){alert('Não foi possível validar a chave no servidor. Confira se a API está ativa e tente novamente.')}} 
 async function adminFetch(url,options={},retry=true){const headers=new Headers(options.headers||{});const key=adminKey();if(key)headers.set('x-sale-ia-admin-key',key);const response=await fetch(url,{...options,headers,cache:'no-store'});if(response.status===401&&retry){sessionStorage.removeItem('saleIaAdminKey');const entered=prompt('Chave administrativa recusada. Informe a chave configurada no SALE_IA_ADMIN_KEY:');if(entered===null||!entered.trim())throw new Error('ADMIN_UNAUTHORIZED');const value=entered.trim();const valid=await validateAdminKey(value);if(!valid){alert('Chave recusada pelo servidor. Confira SALE_IA_ADMIN_KEY (ou AFFILIATE_ADMIN_KEY, se usar o fallback) no .env.');throw new Error('ADMIN_UNAUTHORIZED')}sessionStorage.setItem('saleIaAdminKey',value);return adminFetch(url,options,false)}return response}
 function money(v){return typeof v==='number'?v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—'}
+function escapeProgressText(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function refreshProjectProgress(){
+  try{
+    const response=await adminFetch('/dashboard/progress');if(!response.ok)throw new Error('PROGRESS_UNAVAILABLE');
+    const d=(await response.json()).data;
+    document.getElementById('progressTechnical').textContent=d.technicalPercent+'%';
+    document.getElementById('progressOperational').textContent=d.operationalPercent+'%';
+    document.getElementById('progressOverall').textContent=d.overallPercent+'%';
+    document.getElementById('progressRemaining').textContent=d.remainingPercent+'%';
+    document.getElementById('progressTrend').textContent=d.trend===null?'Tendência: sem medição anterior':'Tendência: '+(d.trend>0?'+'+d.trend:d.trend)+' p.p.';
+    document.getElementById('progressUpdated').textContent='Atualizado '+new Date(d.checkedAt).toLocaleString('pt-BR')+(d.historyStorageAvailable?' · histórico SQLite ativo':' · migration do histórico pendente');
+    document.getElementById('projectProgressModules').innerHTML=d.modules.map(m=>{const score=Math.max(0,Math.min(100,Number(m.overallPercent)||0));return '<article class="readiness-item"><div class="readiness-top"><span class="readiness-name">'+escapeProgressText(m.name)+'</span><span class="readiness-score">'+score+'%</span></div><div class="readiness-bar"><div class="readiness-fill '+(score===0?'zero':score<80?'partial':'')+'" style="width:'+score+'%"></div></div><div class="readiness-status">TÉCNICO '+m.technicalPercent+'% · OPERACIONAL '+m.operationalPercent+'%</div><ul>'+m.blockers.map(b=>'<li>'+escapeProgressText(b)+'</li>').join('')+'</ul></article>'}).join('');
+    document.getElementById('progressBlockers').textContent='Execuções registradas: Jest '+(d.checks.testRunPassed===true?'aprovado':d.checks.testRunPassed===false?'reprovado':'não executado')+'; typecheck '+(d.checks.typecheckPassed===true?'aprovado':'sem evidência')+'; build '+(d.checks.buildPassed===true?'aprovado':'sem evidência')+'.';
+  }catch(error){document.getElementById('progressUpdated').textContent='Progresso indisponível: autenticação necessária ou erro na API.';}
+}
 async function refresh(){
   $('date').textContent=new Date().toLocaleString('pt-BR',{dateStyle:'full',timeStyle:'short'});
   try{
@@ -167,9 +197,11 @@ async function refresh(){
     const rows=d.pipelines||[];const stages=['DISCOVERED','AUDITED','DEMO_READY','PROPOSAL_READY','CONTACTED','NEGOTIATION','WON'];
     $('pipeline').innerHTML=stages.map(s=>{const n=rows.filter(x=>x.stage===s).length;const pct=rows.length?Math.max(5,Math.round(n/rows.length*100)):0;return '<div class="stage"><span class="stage-name">'+s.replaceAll('_',' ')+'</span><div class="bar"><div class="fill" style="width:'+pct+'%"></div></div><span class="count">'+n+'</span></div>'}).join('');
   }catch(e){$('pipeline').innerHTML='<div style="font-size:11px;color:#9299a3">Pipeline aguardando dados da operação.</div>'}
+  refreshProjectProgress();
 }
 document.getElementById('adminKeyBtn').addEventListener('click', setAdminKey);
 document.getElementById('refreshBtn').addEventListener('click', refresh);
+document.getElementById('progressHistoryToggle').addEventListener('click',async event=>{event.preventDefault();const box=document.getElementById('progressHistory');box.hidden=!box.hidden;if(box.hidden)return;try{const r=await adminFetch('/dashboard/progress/history?limit=20');const data=await r.json();box.innerHTML=data.data.map(x=>escapeProgressText(new Date(x.createdAt).toLocaleString('pt-BR')+' — técnico '+x.technicalPercent+'%, operacional '+x.operationalPercent+'%, geral '+x.overallPercent+'%')).join('<br>')||'Nenhuma medição persistida. Aplique a migration aditiva após backup e autorização.'}catch(e){box.textContent='Histórico indisponível até a migration ser aplicada.'}});
 refresh();
 setInterval(refresh,60000);
 </script>

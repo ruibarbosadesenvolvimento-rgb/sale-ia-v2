@@ -15,6 +15,22 @@ model SystemConfig {
   updatedAt   DateTime @updatedAt
 }
 
+model ProjectProgressSnapshot {
+  id                String   @id @default(uuid())
+  createdAt         DateTime @default(now())
+  technicalPercent  Int
+  operationalPercent Int
+  overallPercent    Int
+  remainingPercent  Int
+  trend             Int      @default(0)
+  fingerprint       String   @unique
+  modulesJson       String
+  blockersJson      String
+  checksJson        String
+
+  @@index([createdAt])
+}
+
 model Lead {
   id        String   @id @default(uuid())
   name      String?
