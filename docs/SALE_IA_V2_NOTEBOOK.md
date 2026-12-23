@@ -1228,3 +1228,11 @@ Por m?dulo (t?cnico / operacional / consolidado): RB Factory Sites 85/43/64; Soc
 T?cnico: implementa??o localizada 25; testes do m?dulo aprovados e atuais 25; typecheck e build posteriores ? altera??o 20; tabela de persist?ncia observada 10; configura??o administrativa e teste de seguran?a 10; vari?veis de integra??o presentes proporcionalmente at? 10. Operacional: health local 10; tabela persistida 15; testes atuais 20; configura??o presente at? 25; homologa??o fim a fim comprovada 30, atualmente sem pontos. Presen?a de vari?vel n?o comprova validade ou conectividade. O geral ? a m?dia de t?cnico/operacional e os globais s?o m?dias simples dos m?dulos. Evid?ncia vencida por altera??o de arquivo n?o conta.
 
 Corre??o final da navega??o central: Factory Ebooks, TikTok, Checkout/PIX e Infraestrutura t?m links para seus cart?es de estado porque n?o foi localizada interface pr?pria em `public`; isso n?o finge opera??o de UI. A valida??o mais recente, ap?s essa altera??o, passou em 54 suites/249 testes; `/api/health` e `/dashboard/progress` responderam HTTP 200; medi??o 85% t?cnico, 41% operacional e 63% geral.
+
+### Estado SQLite observado e rec?lculo ? 2026-12-23
+
+O endpoint de opera??es do dashboard registrou aus?ncia das tabelas `SalesAction` e `DropshipSupplier`; elas agora s?o exigidas como evid?ncia de persist?ncia do Dashboard. `REDIS_URL` tamb?m participa da evid?ncia da infraestrutura; a conex?o local Redis foi recusada e as filas ficaram desativadas. Nenhuma migration foi aplicada.
+
+Ap?s esta corre??o, a medi??o autenticada foi **84% t?cnico, 39% operacional, 62% geral e 38% restante**. Por m?dulo (t?cnico/operacional/geral): RB Factory 85/43/64; Social 80/30/55; Auto Post 80/30/55; Afiliados 90/45/68; Mercado Livre 80/30/55; Dropshipping 65/25/45; Blog 80/30/55; Ebooks 80/30/55; TikTok 90/45/68; Checkout/PIX 90/45/68; Dashboard 90/55/73; Infraestrutura 95/58/77.
+
+Reporter atualizado para manter ?ltimo resultado e timestamp por suite quando a execu??o ? parcial. A su?te integral final passou 54 suites/250 testes; depois do ajuste, testes espec?ficos de c?lculo/rotas passaram (7 testes), typecheck/build/Prisma validate passaram e `/api/health` retornou 200.

@@ -71,3 +71,10 @@ A nota operacional n?o pode alcan?ar 100% sem homologa??o real. Valores de integ
 - Os status s?o atualizados ao consultar o painel. Jest, typecheck e build registram evid?ncias; timestamps mais antigos que os arquivos/testes correspondentes s?o descartados.
 
 Corre??o final da navega??o: o menu tamb?m aponta para os cart?es de estado de Factory Ebooks, TikTok, Checkout/PIX e Infraestrutura, que n?o t?m interface pr?pria identificada no diret?rio `public`. A navega??o n?o simula uma interface operacional. Nova valida??o ap?s essa mudan?a: 54 suites/249 testes aprovados; `/api/health` e `/dashboard/progress` responderam 200; medi??o permaneceu 85/41/63.
+
+### Ajuste final de evid?ncia de testes e estado SQLite ? 2026-12-23
+
+- O reporter mant?m o ?ltimo status e timestamp por arquivo de teste; uma execu??o parcial n?o apaga resultados de suites que n?o executou. Um m?dulo s? recebe os 25 pontos de teste se todos os arquivos de teste mapeados tiverem sucesso recente, posterior ?s altera??es relevantes. Reporter e scorer passaram em 54 suites/250 testes; os 2 testes focados de c?lculo/rotas passaram novamente (7 testes) ap?s mapear tabelas de opera??o.
+- O scorer verifica as tabelas do banco. A central registrou `SalesAction` e `DropshipSupplier` ausentes no SQLite, bloqueando a persist?ncia completa de Dashboard/autentica??o. `REDIS_URL` tamb?m foi inclu?da como requisito de configura??o da infraestrutura; Redis local retornou ECONNREFUSED e filas em background ficaram desativadas.
+- Medi??o final ap?s as corre??es: **84% t?cnico, 39% operacional, 62% geral, 38% restante**. Valores por m?dulo (t?cnico/operacional/geral): RB Factory 85/43/64; Social 80/30/55; Auto Post 80/30/55; Afiliados 90/45/68; Mercado Livre 80/30/55; Dropshipping 65/25/45; Blog 80/30/55; Ebooks 80/30/55; TikTok 90/45/68; Checkout/PIX 90/45/68; Dashboard 90/55/73; Infraestrutura 95/58/77.
+- Continua pendente aplicar migrations ap?s backup/autoriza??o para habilitar hist?rico de progresso e atualizar tabelas ausentes. Nenhuma migration foi aplicada.
