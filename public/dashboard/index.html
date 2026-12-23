@@ -47,6 +47,13 @@ main{margin-left:252px;width:calc(100% - 252px);padding:28px 34px 60px}.top{disp
     <a href="/dashboard#hunter"><span class="ico">⌁</span>RB-factory-hunter</a>
     <a href="/dashboard#plans"><span class="ico">◇</span>RB-factory-planos</a>
   </nav>
+  <div class="nav-title">Módulos sem interface própria · estado</div>
+  <nav class="nav">
+    <a href="/dashboard#progress-factory-ebooks"><span class="ico">▤</span>Factory Ebooks IA</a>
+    <a href="/dashboard#progress-tiktok"><span class="ico">♪</span>TikTok</a>
+    <a href="/dashboard#progress-checkout-pix"><span class="ico">＄</span>Checkout e PIX</a>
+    <a href="/dashboard#progress-shared-infrastructure"><span class="ico">⚙</span>Infraestrutura</a>
+  </nav>
   <div class="side-bottom"><div class="status"><b id="systemStatusText"><span class="dot"></span>Verificando módulos</b><p>Módulos trabalham de forma independente e supervisionada.</p></div></div>
 </aside>
 <main>
@@ -148,7 +155,7 @@ async function refreshProjectProgress(){
     document.getElementById('progressRemaining').textContent=d.remainingPercent+'%';
     document.getElementById('progressTrend').textContent=d.trend===null?'Tendência: sem medição anterior':'Tendência: '+(d.trend>0?'+'+d.trend:d.trend)+' p.p.';
     document.getElementById('progressUpdated').textContent='Atualizado '+new Date(d.checkedAt).toLocaleString('pt-BR')+(d.historyStorageAvailable?' · histórico SQLite ativo':' · migration do histórico pendente');
-    document.getElementById('projectProgressModules').innerHTML=d.modules.map(m=>{const score=Math.max(0,Math.min(100,Number(m.overallPercent)||0));return '<article class="readiness-item"><div class="readiness-top"><span class="readiness-name">'+escapeProgressText(m.name)+'</span><span class="readiness-score">'+score+'%</span></div><div class="readiness-bar"><div class="readiness-fill '+(score===0?'zero':score<80?'partial':'')+'" style="width:'+score+'%"></div></div><div class="readiness-status">TÉCNICO '+m.technicalPercent+'% · OPERACIONAL '+m.operationalPercent+'%</div><ul>'+m.blockers.map(b=>'<li>'+escapeProgressText(b)+'</li>').join('')+'</ul></article>'}).join('');
+    document.getElementById('projectProgressModules').innerHTML=d.modules.map(m=>{const score=Math.max(0,Math.min(100,Number(m.overallPercent)||0));return '<article id="progress-'+escapeProgressText(m.id)+'" class="readiness-item"><div class="readiness-top"><span class="readiness-name">'+escapeProgressText(m.name)+'</span><span class="readiness-score">'+score+'%</span></div><div class="readiness-bar"><div class="readiness-fill '+(score===0?'zero':score<80?'partial':'')+'" style="width:'+score+'%"></div></div><div class="readiness-status">TÉCNICO '+m.technicalPercent+'% · OPERACIONAL '+m.operationalPercent+'%</div><ul>'+m.blockers.map(b=>'<li>'+escapeProgressText(b)+'</li>').join('')+'</ul></article>'}).join('');
     document.getElementById('progressBlockers').textContent='Execuções registradas: Jest '+(d.checks.testRunPassed===true?'aprovado':d.checks.testRunPassed===false?'reprovado':'não executado')+'; typecheck '+(d.checks.typecheckPassed===true?'aprovado':'sem evidência')+'; build '+(d.checks.buildPassed===true?'aprovado':'sem evidência')+'.';
   }catch(error){document.getElementById('progressUpdated').textContent='Progresso indisponível: autenticação necessária ou erro na API.';}
 }
