@@ -228,7 +228,7 @@ router.post('/workspaces/:workspaceId/generate-batch', async (req, res) => {
     const product = brand.products.length ? brand.products[index % brand.products.length] : null;
     let creative: Awaited<ReturnType<typeof generateCreative>>;
     try { creative = await generateCreative({ brand, product, platform, angle: `${topic} variation ${index + 1}` }); }
-    catch (error: any) { return res.status(error?.message === 'AI_PROVIDER_UNAVAILABLE' ? 503 : 502).json({ error: String(error?.message || 'AI_CREATIVE_FAILED'), created: posts.length }); }
+    catch (error: any) { return res.status(['AI_PROVIDER_UNAVAILABLE', 'AI_PROVIDER_NOT_CONFIGURED'].includes(error?.message) ? 503 : 502).json({ error: String(error?.message || 'AI_CREATIVE_FAILED'), created: posts.length }); }
     const saved = await prisma.socialPost.create({ data: {
       workspaceId: workspace.id, platform, title: creative.title, caption: creative.caption,
       hashtags: creative.hashtags.join(' '), contentType: creative.contentType,
