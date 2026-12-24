@@ -27,7 +27,13 @@ export class AIProviderManager {
       const retryCount = Math.min(2, Math.max(0, Number(process.env.AI_PROVIDER_RETRIES ?? 1) || 0));
       let text: string | null = null;
       for (let attempt = 0; attempt <= retryCount; attempt++) {
-        text = await provider.generate(request);
+        try {
+          text = await provider.generate(request);
+        } catch (error) {
+          const errorName = error instanceof Error ? error.name : 'UnknownError';
+          console.warn(`[AI:Manager] provider ${provider.name} threw ${errorName}; attempt=${attempt + 1}`);
+          text = null;
+        }
         if (text) break;
         if (attempt < retryCount) await new Promise(resolve => setTimeout(resolve, 200 * (attempt + 1)));
       }
