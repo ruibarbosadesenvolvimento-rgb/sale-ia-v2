@@ -17,6 +17,16 @@ const migrations = [
   "20261223120000_social_brand_profiles",
 ];
 
+function splitSqlStatements(sql) {
+  // Remove comentários de linha inteiros antes de dividir: comentários podem conter ";"
+  // e não devem ser enviados ao SQLite como se fossem instruções SQL.
+  return sql
+    .replace(/^\s*--.*$/gm, "")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter((statement) => statement.length > 0);
+}
+
 async function main() {
   const prisma = new PrismaClient();
   const migrationDir = path.join(__dirname, "..", "prisma", "migrations");
@@ -49,10 +59,18 @@ async function main() {
       for (const name of migrations) {
         const file = path.join(migrationDir, name, "migration.sql");
         const sql = fs.readFileSync(file, "utf8");
-        const statements = sql.split(";").map((s) => s.trim()).filter(Boolean);
-        for (const statement of statements) {
-          await tx.$executeRawUnsafe(statement);
+        const statements = splitSqlStatements(sql);
+
+        for (let index = 0; index < statements.length; index += 1) {
+          try {
+            await tx.$executeRawUnsafe(statements[index]);
+          } catch (error) {
+            throw new Error(
+              `Falha na migration ${name}, instrução ${index + 1}/${statements.length}: ${error.message}`
+            );
+          }
         }
+
         const checksum = crypto.createHash("sha256").update(sql).digest("hex");
         await tx.$executeRawUnsafe(
           'INSERT INTO "_prisma_migrations" ("id","checksum","finished_at","migration_name","started_at","applied_steps_count") VALUES (?,?,?,?,CURRENT_TIMESTAMP,?)',
