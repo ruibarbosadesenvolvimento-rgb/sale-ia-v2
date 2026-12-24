@@ -1,4 +1,4 @@
-﻿import OpenAI from 'openai';
+import OpenAI from 'openai';
 import { AIProvider, AIRequest } from '../aiProvider';
 
 export class OpenAIProvider implements AIProvider {
@@ -14,6 +14,8 @@ export class OpenAIProvider implements AIProvider {
     return process.env.OPENAI_WEBSITE_MODEL || 'gpt-4o-mini';
   }
 
+  modelName() { return this.model; }
+
   isAvailable(): boolean {
     return this.apiKey.length > 0;
   }
@@ -25,7 +27,9 @@ export class OpenAIProvider implements AIProvider {
 
     if (!this.client) {
       this.client = new OpenAI({
-        apiKey: this.apiKey
+        apiKey: this.apiKey,
+        timeout: Number(process.env.AI_PROVIDER_TIMEOUT_MS) || 30000,
+        maxRetries: 0
       });
     }
 
@@ -44,6 +48,7 @@ export class OpenAIProvider implements AIProvider {
       const completion = await client.chat.completions.create({
         model: this.model,
         temperature: request.temperature ?? 0.7,
+        ...(request.jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
         messages: [
           {
             role: 'user',
@@ -63,10 +68,7 @@ export class OpenAIProvider implements AIProvider {
 
       return text;
     } catch (error: any) {
-      console.error(
-        '[AI:OpenAI] erro:',
-        error?.message || error
-      );
+      console.warn('[AI:OpenAI] request failed; details suppressed');
 
       return null;
     }

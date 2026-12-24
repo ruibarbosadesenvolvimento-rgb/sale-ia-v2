@@ -15,7 +15,7 @@ const mockAdapter = { platform: 'FACEBOOK', integration: 'AVAILABLE', publish: j
 const mockGetSocialPublisher = jest.fn((..._args: any[]) => mockAdapter);
 jest.mock('../src/modules/social-media-factory/publisher.registry', () => ({ getSocialPublisher: (...args: any[]) => mockGetSocialPublisher(...args) }));
 jest.mock('../src/modules/social-media-factory/angle-selector', () => ({ selectAngle: jest.fn().mockResolvedValue({ angle: 'EDUCATIONAL', basis: 'ROTATION', observations: 0, engagementRate: null }) }));
-jest.mock('../src/modules/social-media-factory/creative-generator', () => ({ generateCreative: jest.fn().mockResolvedValue({ title: 'Draft', caption: 'Uma legenda neutra.', hashtags: [], contentType: 'TEXT', claimsUsed: [] }) }));
+jest.mock('../src/modules/social-media-factory/creative-generator', () => ({ generateCreative: jest.fn().mockResolvedValue({ title: 'Draft', caption: 'Uma legenda neutra.', hashtags: [], contentType: 'TEXT', claimsUsed: [], provider: 'gemini', model: 'gemini-test', fallback: false }) }));
 
 import {
   approvePostingJob, createPostingDraft, hashPostContent, processPostingJob,

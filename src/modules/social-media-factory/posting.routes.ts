@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import { aiProviderManager } from '../../services/ai/aiProviderManager';
 import { initialSocialBrands } from './initial-brands';
 import {
   addPostMetric, approvePostingJob, createPostingDraft, regeneratePostingDraft,
@@ -12,6 +14,22 @@ const ENGINE_ENABLED = () => String(process.env.SOCIAL_POSTING_ENGINE_ENABLED ||
 
 function slugify(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70);
+}
+
+function validPrice(value: unknown): number {
+  const price = Number(value);
+  if (!Number.isFinite(price) || price < 0 || price > 100000000) throw new Error('PRODUCT_PRICE_INVALID');
+  return price;
+}
+function validateImageUrls(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 30) throw new Error('PRODUCT_IMAGE_URLS_INVALID');
+  return value.map(item => {
+    let url: URL;
+    try { url = new URL(String(item)); } catch { throw new Error('PRODUCT_IMAGE_URLS_INVALID'); }
+    if (!['https:', 'http:'].includes(url.protocol)) throw new Error('PRODUCT_IMAGE_URLS_INVALID');
+    return url.toString();
+  });
 }
 
 function evidenceList(value: unknown): string | null {
@@ -37,6 +55,7 @@ function sendError(res: any, error: any) {
 }
 
 router.get('/initial-brands', (_req, res) => res.json({ brands: initialSocialBrands }));
+router.get('/providers', (_req, res) => res.json({ providers: aiProviderManager.getAvailableProviders(), order: process.env.AI_PROVIDER_ORDER || process.env.WEBSITE_AI_PROVIDER_ORDER || 'gemini,groq,ollama,openai', fallbackEnabled: String(process.env.AI_PROVIDER_FALLBACK_ENABLED ?? 'true').toLowerCase() === 'true' }));
 
 router.get('/brands', async (req, res) => {
   const workspaceId = String(req.query.workspaceId || '');
@@ -59,7 +78,15 @@ router.post('/brands', async (req, res) => {
     if (!slug) throw new Error('BRAND_SLUG_INVALID');
     const facts = evidenceList(req.body?.facts) ?? '[]';
     const verifiedClaims = evidenceList(req.body?.verifiedClaims) ?? '[]';
-    const brand = await prisma.socialBrand.create({ data: { workspaceId, name, slug, facts, verifiedClaims } });
+    const visualIdentity = req.body?.visualIdentity === undefined ? '{}' : JSON.stringify(req.body.visualIdentity);
+    if (visualIdentity.length > 10000) throw new Error('VISUAL_IDENTITY_INVALID');
+    const brand = await prisma.socialBrand.create({ data: { workspaceId, name, slug, facts, verifiedClaims,
+      description: req.body?.description ? String(req.body.description).slice(0, 2000) : null,
+      visualIdentity, targetAudience: req.body?.targetAudience ? String(req.body.targetAudience).slice(0, 500) : null,
+      serviceRegion: req.body?.serviceRegion ? String(req.body.serviceRegion).slice(0, 300) : null,
+      communicationTone: req.body?.communicationTone ? String(req.body.communicationTone).slice(0, 80) : 'neutro',
+      timezone: req.body?.timezone ? String(req.body.timezone).slice(0, 100) : 'America/Sao_Paulo',
+    } });
     return res.status(201).json({ brand });
   } catch (error) { return sendError(res, error); }
 });
@@ -73,10 +100,37 @@ router.patch('/brands/:brandId', async (req, res) => {
     if (req.body?.slug !== undefined) data.slug = slugify(String(req.body.slug));
     if (req.body?.facts !== undefined) data.facts = evidenceList(req.body.facts);
     if (req.body?.verifiedClaims !== undefined) data.verifiedClaims = evidenceList(req.body.verifiedClaims);
+    for (const field of ['description', 'targetAudience', 'serviceRegion', 'communicationTone', 'timezone'] as const) {
+      if (req.body?.[field] !== undefined) data[field] = req.body[field] === null ? null : String(req.body[field]).trim().slice(0, field === 'description' ? 2000 : 500);
+    }
+    if (req.body?.visualIdentity !== undefined) {
+      const value = JSON.stringify(req.body.visualIdentity);
+      if (value.length > 10000) throw new Error('VISUAL_IDENTITY_INVALID');
+      data.visualIdentity = value;
+    }
+    if (req.body?.publicationSettings !== undefined) {
+      const settings = req.body.publicationSettings;
+      if (!settings || typeof settings !== 'object' || (settings.postsPerDay !== undefined && (!Number.isInteger(settings.postsPerDay) || settings.postsPerDay < 0 || settings.postsPerDay > 12)) || (settings.times !== undefined && (!Array.isArray(settings.times) || settings.times.some((v: unknown) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))))) || (settings.weekdays !== undefined && (!Array.isArray(settings.weekdays) || settings.weekdays.some((v: unknown) => !Number.isInteger(v) || Number(v) < 1 || Number(v) > 7)))) throw new Error('PUBLICATION_SETTINGS_INVALID');
+      data.publicationSettings = JSON.stringify(settings);
+    }
     if (req.body?.active !== undefined) data.active = Boolean(req.body.active);
     const brand = await prisma.socialBrand.update({ where: { id: current.id }, data });
     return res.json({ brand });
   } catch (error) { return sendError(res, error); }
+});
+
+router.post('/brands/:brandId/campaigns', async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const objective = String(req.body?.objective || '').trim();
+  if (name.length < 2 || name.length > 160 || objective.length > 1000) return res.status(400).json({ error: 'CAMPAIGN_DETAILS_INVALID' });
+  const campaign = { id: crypto.randomUUID(), name, objective, startedAt: new Date().toISOString(), status: 'RECORDED' };
+  const brand = await prisma.socialBrand.findUnique({ where: { id: req.params.brandId } });
+  if (!brand) return res.status(404).json({ error: 'SOCIAL_BRAND_NOT_FOUND' });
+  let history: any[] = [];
+  try { const parsed = JSON.parse(brand.campaignHistory || '[]'); if (Array.isArray(parsed)) history = parsed; } catch {}
+  history.push(campaign);
+  const updated = await prisma.socialBrand.update({ where: { id: brand.id }, data: { campaignHistory: JSON.stringify(history.slice(-200)) } });
+  return res.status(201).json({ campaign, brandId: updated.id });
 });
 
 router.delete('/brands/:brandId', async (req, res) => {
@@ -103,6 +157,10 @@ router.post('/brands/:brandId/products', async (req, res) => {
       catalogProductId: req.body?.catalogProductId ? String(req.body.catalogProductId) : null,
       facts: evidenceList(req.body?.facts) ?? '[]',
       verifiedClaims: evidenceList(req.body?.verifiedClaims) ?? '[]',
+      imageUrls: JSON.stringify(validateImageUrls(req.body?.imageUrls)),
+      price: req.body?.price === undefined || req.body.price === null ? null : validPrice(req.body.price),
+      audience: req.body?.audience ? String(req.body.audience).slice(0, 500) : null,
+      campaignLabel: req.body?.campaignLabel ? String(req.body.campaignLabel).slice(0, 160) : null,
     } });
     return res.status(201).json({ product });
   } catch (error) { return sendError(res, error); }
@@ -121,6 +179,9 @@ router.patch('/products/:productId', async (req, res) => {
     if (data.description !== undefined && data.description !== null) data.description = data.description.slice(0, 2000);
     if (req.body?.facts !== undefined) data.facts = evidenceList(req.body.facts);
     if (req.body?.verifiedClaims !== undefined) data.verifiedClaims = evidenceList(req.body.verifiedClaims);
+    if (req.body?.imageUrls !== undefined) data.imageUrls = JSON.stringify(validateImageUrls(req.body.imageUrls));
+    if (req.body?.price !== undefined) data.price = req.body.price === null ? null : validPrice(req.body.price);
+    for (const field of ['audience', 'campaignLabel'] as const) if (req.body?.[field] !== undefined) data[field] = req.body[field] === null ? null : String(req.body[field]).trim().slice(0, field === 'audience' ? 500 : 160);
     if (req.body?.active !== undefined) data.active = Boolean(req.body.active);
     const product = await prisma.socialProduct.update({ where: { id: current.id }, data });
     return res.json({ product });

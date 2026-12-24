@@ -1,4 +1,4 @@
-﻿import OpenAI from 'openai';
+import OpenAI from 'openai';
 import { AIProvider, AIRequest } from '../aiProvider';
 
 export class QwenProvider implements AIProvider {
@@ -18,8 +18,10 @@ export class QwenProvider implements AIProvider {
     return process.env.QWEN_WEBSITE_MODEL || 'qwen-plus';
   }
 
+  modelName() { return this.model; }
+
   isAvailable(): boolean {
-    return Boolean(this.apiKey && this.baseURL);
+    return String(process.env.QWEN_ENABLED || '').toLowerCase() === 'true' && Boolean(this.apiKey && this.baseURL);
   }
 
   private getClient(): OpenAI | null {
@@ -30,7 +32,9 @@ export class QwenProvider implements AIProvider {
     if (!this.client) {
       this.client = new OpenAI({
         apiKey: this.apiKey,
-        baseURL: this.baseURL
+        baseURL: this.baseURL,
+        timeout: Number(process.env.AI_PROVIDER_TIMEOUT_MS) || 30000,
+        maxRetries: 0
       });
     }
 
@@ -49,6 +53,7 @@ export class QwenProvider implements AIProvider {
       const completion = await client.chat.completions.create({
         model: this.model,
         temperature: request.temperature ?? 0.7,
+        ...(request.jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
         messages: [
           {
             role: 'user',
@@ -68,10 +73,7 @@ export class QwenProvider implements AIProvider {
 
       return text;
     } catch (error: any) {
-      console.error(
-        '[AI:Qwen] erro:',
-        error?.message || error
-      );
+      console.warn('[AI:Qwen] request failed; details suppressed');
 
       return null;
     }

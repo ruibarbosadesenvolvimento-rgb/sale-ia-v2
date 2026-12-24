@@ -1979,6 +1979,14 @@ model SocialBrand {
   slug           String
   facts          String   @default("[]")
   verifiedClaims String   @default("[]")
+  description    String?
+  visualIdentity String   @default("{}")
+  targetAudience String?
+  serviceRegion  String?
+  communicationTone String @default("neutro")
+  timezone       String   @default("America/Sao_Paulo")
+  publicationSettings String @default("{\"enabled\":false,\"postsPerDay\":4,\"times\":[\"09:00\",\"12:00\",\"15:00\",\"18:00\"],\"weekdays\":[1,2,3,4,5,6,7]}")
+  campaignHistory String @default("[]")
   active         Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -2001,6 +2009,10 @@ model SocialProduct {
   description     String?
   facts           String   @default("[]")
   verifiedClaims  String   @default("[]")
+  imageUrls       String   @default("[]")
+  price           Float?
+  audience        String?
+  campaignLabel   String?
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

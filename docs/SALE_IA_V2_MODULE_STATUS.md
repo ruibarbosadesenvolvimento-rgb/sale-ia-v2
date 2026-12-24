@@ -78,3 +78,8 @@ Corre??o final da navega??o: o menu tamb?m aponta para os cart?es de estado de F
 - O scorer verifica as tabelas do banco. A central registrou `SalesAction` e `DropshipSupplier` ausentes no SQLite, bloqueando a persist?ncia completa de Dashboard/autentica??o. `REDIS_URL` tamb?m foi inclu?da como requisito de configura??o da infraestrutura; Redis local retornou ECONNREFUSED e filas em background ficaram desativadas.
 - Medi??o final ap?s as corre??es: **84% t?cnico, 39% operacional, 62% geral, 38% restante**. Valores por m?dulo (t?cnico/operacional/geral): RB Factory 85/43/64; Social 80/30/55; Auto Post 80/30/55; Afiliados 90/45/68; Mercado Livre 80/30/55; Dropshipping 65/25/45; Blog 80/30/55; Ebooks 80/30/55; TikTok 90/45/68; Checkout/PIX 90/45/68; Dashboard 90/55/73; Infraestrutura 95/58/77.
 - Continua pendente aplicar migrations ap?s backup/autoriza??o para habilitar hist?rico de progresso e atualizar tabelas ausentes. Nenhuma migration foi aplicada.
+
+
+
+
+Social Media Factory / Auto Post update (2026-12-23): implementation in progress. Shared provider manager, brand/product schema and CRUD, brand schedule draft generation and provider provenance were added. Additive migration remains unapplied. Redis, OAuth credentials, per-network homologation and confirmed real publishing remain pending.

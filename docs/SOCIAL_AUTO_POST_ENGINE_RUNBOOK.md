@@ -63,3 +63,16 @@ Delete endpoints deactivate records instead of deleting them. Manual metric reco
 - TikTok has a provider status reconciliation adapter. Other platforms without status lookup require manual delivery reconciliation after an ambiguous request.
 - LinkedIn and WhatsApp publishing are intentionally unavailable until separate provider integration, scopes, credentials, and tests exist.
 - Do not enable provider publishing while `SOCIAL_MEDIA_DRY_RUN=true`; the new worker treats dry-run as `INTEGRATION_REQUIRED`, not as successful delivery.
+
+
+## Multi-brand activation (2026-12-23)
+
+1. Configure a provider in `.env`. Gemini keys are created in [Google AI Studio](https://ai.google.dev/gemini-api/docs/get-started); Groq keys in [Groq Console](https://console.groq.com/keys); Ollama is local and uses the [OpenAI-compatible API](https://docs.ollama.com/openai); Qwen keys are obtained in [Alibaba Model Studio](https://help.aliyun.com/en/model-studio/get-api-key). OpenAI uses its existing platform account. Provider access or billing terms are controlled by those services.
+2. Default order is Gemini, Groq, Ollama, then OpenAI. Qwen is disabled unless `QWEN_ENABLED=true` and explicitly included in `AI_PROVIDER_ORDER`. `AI_PROVIDER_FALLBACK_ENABLED=false` prevents provider switching after failure; model/provider provenance is saved with generated content.
+3. Apply `20261223120000_social_brand_profiles` only in a separate homologation database after backup and authorization. It was not applied to the persistent local SQLite database.
+4. Run `npm run social:seed-brands` only against the reviewed target database. Upserts preserve existing profiles and create the initial brands/products without claims, photos, or prices.
+5. Connect an OAuth account for each workspace and verify scopes/destination. Connected does not mean authorized to publish.
+6. Start Redis, then enable both `SOCIAL_POSTING_ENGINE_ENABLED=true` and `SOCIAL_POSTING_SCHEDULER_ENABLED=true`. Brand schedules remain disabled until `publicationSettings.enabled=true`. Generated jobs remain drafts and require human approval.
+7. Do not send commercial campaigns until each network is homologated and publication is explicitly authorized. PROCESSING/UNKNOWN_DELIVERY requires reconciliation; do not blindly resend.
+
+Pending: local Redis, applying the migration in homologation, OAuth credentials/permissions per account, and a confirmed real publication per network.

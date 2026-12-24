@@ -1236,3 +1236,10 @@ O endpoint de opera??es do dashboard registrou aus?ncia das tabelas `SalesAction
 Ap?s esta corre??o, a medi??o autenticada foi **84% t?cnico, 39% operacional, 62% geral e 38% restante**. Por m?dulo (t?cnico/operacional/geral): RB Factory 85/43/64; Social 80/30/55; Auto Post 80/30/55; Afiliados 90/45/68; Mercado Livre 80/30/55; Dropshipping 65/25/45; Blog 80/30/55; Ebooks 80/30/55; TikTok 90/45/68; Checkout/PIX 90/45/68; Dashboard 90/55/73; Infraestrutura 95/58/77.
 
 Reporter atualizado para manter ?ltimo resultado e timestamp por suite quando a execu??o ? parcial. A su?te integral final passou 54 suites/250 testes; depois do ajuste, testes espec?ficos de c?lculo/rotas passaram (7 testes), typecheck/build/Prisma validate passaram e `/api/health` retornou 200.
+
+
+
+
+### Social Media Factory + Auto Post - 2026-12-23
+
+Implemented the shared AI provider path, provider provenance, multi-brand/product fields and a non-destructive initial seed. Migration `20261223120000_social_brand_profiles` created, not applied. No commercial claim was added; initial Frei products have only supplied names. Real OAuth publication remains unhomologated. See `docs/SOCIAL_MEDIA_FACTORY_IA.md` and `docs/SOCIAL_AUTO_POST_ENGINE_RUNBOOK.md`.

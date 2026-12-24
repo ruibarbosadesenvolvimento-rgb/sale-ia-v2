@@ -7,7 +7,7 @@ jest.mock('@prisma/client', () => ({ PrismaClient: jest.fn(() => mockPrisma) }))
 jest.mock('ioredis', () => ({ __esModule: true, default: jest.fn(() => ({ quit: mockRedisQuit })) }));
 jest.mock('bullmq', () => ({ Queue: jest.fn(() => ({ add: mockQueueAdd, close: mockQueueClose })) }));
 
-import { closePostingQueue, enqueueEligiblePostingJobs } from '../src/modules/social-media-factory/posting.scheduler';
+import { closePostingQueue, enqueueEligiblePostingJobs, localWallTimeToDate, wallClockParts } from '../src/modules/social-media-factory/posting.scheduler';
 
 describe('social posting scheduler and BullMQ idempotency', () => {
   const previous = {
@@ -32,6 +32,12 @@ describe('social posting scheduler and BullMQ idempotency', () => {
     delete process.env.SOCIAL_POSTING_SCHEDULER_ENABLED;
     await expect(enqueueEligiblePostingJobs()).resolves.toBe(0);
     expect(mockPrisma.socialPostJob.findMany).not.toHaveBeenCalled();
+  });
+
+  it('converts configured brand wall-clock slots into the requested timezone', () => {
+    const instant = localWallTimeToDate('2026-07-15', '12:00', 'America/Sao_Paulo');
+    expect(instant.toISOString()).toBe('2026-07-15T15:00:00.000Z');
+    expect(wallClockParts(instant, 'America/Sao_Paulo')).toMatchObject({ date: '2026-07-15', time: '12:00' });
   });
 
   it('uses a stable BullMQ jobId for each durable database job', async () => {

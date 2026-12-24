@@ -89,12 +89,19 @@ export async function regeneratePostingDraft(jobId: string) {
   return prisma.$transaction(async tx => {
     const current = await tx.socialPostJob.findUnique({ where: { id: jobId } });
     if (!current || current.status !== 'DRAFT') throw new Error('APPROVED_CONTENT_IMMUTABLE');
+    let metadata: Record<string, any> = {};
+    try { metadata = JSON.parse(job.post.metadata || '{}'); } catch {}
+    let mediaUrls: string[] = [];
+    try { const parsed = JSON.parse(job.product?.imageUrls || '[]'); if (Array.isArray(parsed)) mediaUrls = parsed.filter((url: unknown) => typeof url === 'string' && /^https?:\/\//i.test(url)); } catch {}
+    const contentType = creative.contentType === 'IMAGE' && mediaUrls.length ? 'IMAGE' : 'TEXT';
     await tx.socialPost.update({ where: { id: job.postId }, data: {
       title: creative.title || null,
       caption: creative.caption,
       hashtags: creative.hashtags.join(' '),
-      contentType: creative.contentType,
+      contentType,
+      mediaUrls: mediaUrls.length && contentType === 'IMAGE' ? JSON.stringify([mediaUrls[0]]) : null,
       status: 'DRAFT',
+      metadata: JSON.stringify({ ...metadata, aiProvider: creative.provider, aiModel: creative.model, aiFallback: creative.fallback, registeredProductPhoto: Boolean(mediaUrls.length && contentType === 'IMAGE') }),
     } });
     return tx.socialPostJob.update({ where: { id: jobId }, data: { angle: angle.angle, contentHash: null, approvedContent: null } });
   });
