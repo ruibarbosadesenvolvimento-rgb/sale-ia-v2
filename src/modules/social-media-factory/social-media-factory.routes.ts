@@ -222,20 +222,23 @@ router.post('/workspaces/:workspaceId/generate-batch', async (req, res) => {
   const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, take: 100, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
   const brand = brands[0];
   if (!brand) return res.status(409).json({ error: 'SOCIAL_BRAND_REQUIRED', message: 'Cadastre uma marca ativa antes de gerar conteúdo.' });
-  const posts = [];
+  const drafts: Array<{ platform: Platform; product: (typeof brand.products)[number] | null; creative: Awaited<ReturnType<typeof generateCreative>> }> = [];
   for (let index = 0; index < count; index++) {
     const platform = PLATFORMS[index % PLATFORMS.length];
     const product = brand.products.length ? brand.products[index % brand.products.length] : null;
-    let creative: Awaited<ReturnType<typeof generateCreative>>;
-    try { creative = await generateCreative({ brand, product, platform, angle: `${topic} variation ${index + 1}` }); }
-    catch (error: any) { return res.status(['AI_PROVIDER_UNAVAILABLE', 'AI_PROVIDER_NOT_CONFIGURED'].includes(error?.message) ? 503 : 502).json({ error: String(error?.message || 'AI_CREATIVE_FAILED'), created: posts.length }); }
-    const saved = await prisma.socialPost.create({ data: {
-      workspaceId: workspace.id, platform, title: creative.title, caption: creative.caption,
-      hashtags: creative.hashtags.join(' '), contentType: creative.contentType,
-      status: 'DRAFT', metadata: JSON.stringify({ socialBrandId: brand.id, socialProductId: product?.id || null, aiProvider: creative.provider, aiModel: creative.model, aiFallback: creative.fallback, claimsUsed: creative.claimsUsed, source: 'social-media-factory' })
-    } });
-    posts.push(saved);
+    try {
+      const creative = await generateCreative({ brand, product, platform, angle: `${topic} variation ${index + 1}` });
+      drafts.push({ platform, product, creative });
+    } catch (error: any) {
+      return res.status(['AI_PROVIDER_UNAVAILABLE', 'AI_PROVIDER_NOT_CONFIGURED'].includes(error?.message) ? 503 : 502)
+        .json({ error: String(error?.message || 'AI_CREATIVE_FAILED'), created: 0 });
+    }
   }
+  const posts = await prisma.$transaction(drafts.map(({ platform, product, creative }) => prisma.socialPost.create({ data: {
+    workspaceId: workspace.id, platform, title: creative.title, caption: creative.caption,
+    hashtags: creative.hashtags.join(' '), contentType: creative.contentType,
+    status: 'DRAFT', metadata: JSON.stringify({ socialBrandId: brand.id, socialProductId: product?.id || null, aiProvider: creative.provider, aiModel: creative.model, aiFallback: creative.fallback, claimsUsed: creative.claimsUsed, source: 'social-media-factory' })
+  } })));
   res.status(201).json({ created: posts.length, posts, message: 'Conteúdo criado como rascunho; revise e agende.', provider: posts.length ? JSON.parse(posts[0].metadata || '{}').aiProvider : null });
 });
 router.post('/posts/:postId/schedule', async (req, res) => {
