@@ -5,10 +5,15 @@ jest.mock('axios', () => ({ __esModule: true, default: { post: jest.fn() } }));
 
 describe('Gemini provider model fallback', () => {
   const originalModel = process.env.GEMINI_WEBSITE_MODEL;
+  const originalKey = process.env.GEMINI_API_KEY;
+
+  beforeEach(() => jest.clearAllMocks());
 
   afterEach(() => {
     if (originalModel === undefined) delete process.env.GEMINI_WEBSITE_MODEL;
     else process.env.GEMINI_WEBSITE_MODEL = originalModel;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
   });
 
   it('keeps the configured model first and tries current fallback models', () => {
