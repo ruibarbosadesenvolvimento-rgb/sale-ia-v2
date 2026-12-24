@@ -5,12 +5,13 @@ export class GeminiProvider implements AIProvider {
   readonly name = 'gemini' as const;
 
   private readonly DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  private lastUsedModel: string | null = null;
 
   private get apiKey(): string {
     return process.env.GEMINI_API_KEY || '';
   }
 
-  modelName() { return this.candidateModels[0] || 'gemini'; }
+  modelName() { return this.lastUsedModel || this.candidateModels[0] || 'gemini'; }
 
   isAvailable(): boolean {
     return this.apiKey.length > 0;
@@ -28,6 +29,7 @@ export class GeminiProvider implements AIProvider {
     }
 
     const models = this.candidateModels;
+    this.lastUsedModel = null;
 
     for (let i = 0; i < models.length; i++) {
       const model = models[i];
@@ -68,6 +70,7 @@ export class GeminiProvider implements AIProvider {
           response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
         if (text) {
+          this.lastUsedModel = model;
           console.log(`[AI:Gemini] sucesso: ${model}`);
           return text;
         }
