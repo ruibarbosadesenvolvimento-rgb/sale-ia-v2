@@ -219,7 +219,7 @@ router.post('/workspaces/:workspaceId/generate-batch', async (req, res) => {
   const topic = String(req.body?.topic || '').trim();
   if (topic.length < 3) return res.status(400).json({ error: 'Informe o tema/campanha.' });
   const count = Math.min(30, Math.max(1, Number(req.body?.count) || 30));
-  const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, take: 1, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
+  const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, take: 100, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
   const brand = brands[0];
   if (!brand) return res.status(409).json({ error: 'SOCIAL_BRAND_REQUIRED', message: 'Cadastre uma marca ativa antes de gerar conteúdo.' });
   const posts = [];
