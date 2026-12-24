@@ -4,7 +4,7 @@ import { AIProvider, AIRequest } from '../aiProvider';
 export class GeminiProvider implements AIProvider {
   readonly name = 'gemini' as const;
 
-  private readonly DEFAULT_MODELS = ['gemini-2.0-flash'];
+  private readonly DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 
   private get apiKey(): string {
     return process.env.GEMINI_API_KEY || '';
@@ -17,13 +17,8 @@ export class GeminiProvider implements AIProvider {
   }
 
   private get candidateModels(): string[] {
-    const primary = process.env.GEMINI_WEBSITE_MODEL || '';
-
-    const list = primary
-      ? [primary, ...this.DEFAULT_MODELS]
-      : [...this.DEFAULT_MODELS];
-
-    return [list[0] || 'gemini-2.0-flash'];
+    const primary = (process.env.GEMINI_WEBSITE_MODEL || '').trim();
+    return [...new Set([primary, ...this.DEFAULT_MODELS].filter(Boolean))];
   }
 
   async generate(request: AIRequest): Promise<string | null> {
