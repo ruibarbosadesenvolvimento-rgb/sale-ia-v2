@@ -23,6 +23,8 @@ export async function generateCreative(input: {
   const productClaims = input.product ? parseEvidence(input.product.verifiedClaims) : [];
   const verifiedClaims = [...brandClaims, ...productClaims];
   const facts = [...parseEvidence(input.brand.facts), ...(input.product ? parseEvidence(input.product.facts) : [])];
+  const availableProviders = aiProviderManager.getAvailableProviders().filter(provider => provider.available);
+  if (!availableProviders.length) throw new Error('AI_PROVIDER_NOT_CONFIGURED');
   const result = await aiProviderManager.generateWithMetadata({
     jsonMode: true,
     temperature: 0.35,
@@ -47,7 +49,7 @@ export async function generateCreative(input: {
       `VERIFIED_CLAIMS: ${JSON.stringify(verifiedClaims)}`,
     ].join('\n'),
   });
-  if (!result) throw new Error('AI_PROVIDER_UNAVAILABLE');
+  if (!result) throw new Error('AI_PROVIDER_GENERATION_FAILED');
   const response = result.text;
   let parsed: any;
   try { parsed = JSON.parse(response); } catch { throw new Error('AI_RESPONSE_INVALID_JSON'); }
