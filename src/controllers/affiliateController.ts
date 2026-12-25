@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { affiliateService } from '../services/affiliateService';
-import { adminSecretMatches } from '../middlewares/security';
+import { adminSecretMatches, timingSafeSecret } from '../middlewares/security';
 
 function adminGuard(req: Request, res: Response) {
   if (!adminSecretMatches(req)) {
