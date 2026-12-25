@@ -1,2 +1,2 @@
-import {Router} from 'express';import {affiliateActionController as c} from '../controllers/affiliateActionController';
-const r=Router();r.get('/',c.list);r.post('/:id/approve',c.approve);r.post('/:id/reject',c.reject);r.post('/:id/execute',c.execute);export default r;
+import {Router} from 'express';import {adminAuthorization} from '../middlewares/security';import {affiliateActionController as c} from '../controllers/affiliateActionController';
+const r=Router();r.use(adminAuthorization);r.get('/',c.list);r.post('/:id/approve',c.approve);r.post('/:id/reject',c.reject);r.post('/:id/execute',c.execute);export default r;

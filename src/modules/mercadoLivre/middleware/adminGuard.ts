@@ -1,11 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
-import { timingSafeSecret } from '../../../middlewares/security';
+import { adminSecretMatches, timingSafeSecret } from '../../../middlewares/security';
 
 export function mercadoLivreAdminGuard(req: Request, res: Response, next: NextFunction) {
-  const expected = process.env.MERCADO_LIVRE_ADMIN_KEY || process.env.AFFILIATE_ADMIN_KEY;
-  const provided = req.header('x-mercado-livre-admin-key') || req.header('x-affiliate-admin-key');
-
-  if (!timingSafeSecret(expected, provided)) {
+  const valid = timingSafeSecret(process.env.MERCADO_LIVRE_ADMIN_KEY, req.header('x-mercado-livre-admin-key')) || adminSecretMatches(req);
+  if (!valid) {
     return res.status(401).json({
       success: false,
       error: 'MERCADO_LIVRE_ADMIN_UNAUTHORIZED',

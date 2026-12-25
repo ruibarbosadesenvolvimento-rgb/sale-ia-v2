@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { affiliateIntelligenceService as s } from '../services/affiliateIntelligenceService';
-import { timingSafeSecret } from '../middlewares/security';
+import { adminSecretMatches } from '../middlewares/security';
 
 type RequestWithId = Request & { requestId?: string };
 
@@ -9,9 +9,7 @@ function requestId(req: Request): string | undefined {
 }
 
 function guard(req: Request, res: Response) {
-  const key = process.env.AFFILIATE_ADMIN_KEY || process.env.SALE_IA_ADMIN_KEY;
-  const provided = req.header('x-affiliate-admin-key') || req.header('x-sale-ia-admin-key');
-  if (!timingSafeSecret(key, provided)) {
+  if (!adminSecretMatches(req)) {
     res.status(401).json({ success: false, error: 'ADMIN_UNAUTHORIZED', requestId: requestId(req) });
     return false;
   }

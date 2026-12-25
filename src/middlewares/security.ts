@@ -103,9 +103,12 @@ export function securityHeaders(_req: Request, res: Response, next: NextFunction
   next();
 }
 
+export function adminSecretMatches(req: Request): boolean {
+  return timingSafeSecret(process.env.SALE_IA_ADMIN_KEY, req.header('x-sale-ia-admin-key')) ||
+    timingSafeSecret(process.env.AFFILIATE_ADMIN_KEY, req.header('x-affiliate-admin-key'));
+}
+
 export function adminAuthorization(req: Request, res: Response, next: NextFunction) {
-  const expected = process.env.SALE_IA_ADMIN_KEY || process.env.AFFILIATE_ADMIN_KEY;
-  const provided = req.header('x-sale-ia-admin-key') || req.header('x-affiliate-admin-key');
   if (!adminFailureAllowed(req.ip)) {
     return res.status(429).json({
       success: false,
@@ -113,7 +116,7 @@ export function adminAuthorization(req: Request, res: Response, next: NextFuncti
       requestId: (req as any).requestId,
     });
   }
-  if (!timingSafeSecret(expected, provided)) {
+  if (!adminSecretMatches(req)) {
     return res.status(401).json({
       success: false,
       error: 'ADMIN_UNAUTHORIZED',
