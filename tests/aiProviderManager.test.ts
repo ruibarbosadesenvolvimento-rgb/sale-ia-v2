@@ -12,10 +12,24 @@ describe('AI provider manager policy', () => {
   const oldOrder = process.env.AI_PROVIDER_ORDER;
   const oldFallback = process.env.AI_PROVIDER_FALLBACK_ENABLED;
   const oldRetries = process.env.AI_PROVIDER_RETRIES;
+  const oldQwenEnabled = process.env.QWEN_ENABLED;
   afterEach(() => {
     if (oldOrder === undefined) delete process.env.AI_PROVIDER_ORDER; else process.env.AI_PROVIDER_ORDER = oldOrder;
     if (oldFallback === undefined) delete process.env.AI_PROVIDER_FALLBACK_ENABLED; else process.env.AI_PROVIDER_FALLBACK_ENABLED = oldFallback;
     if (oldRetries === undefined) delete process.env.AI_PROVIDER_RETRIES; else process.env.AI_PROVIDER_RETRIES = oldRetries;
+    if (oldQwenEnabled === undefined) delete process.env.QWEN_ENABLED; else process.env.QWEN_ENABLED = oldQwenEnabled;
+  });
+
+  it('does not call Qwen unless QWEN_ENABLED is explicitly true', async () => {
+    process.env.AI_PROVIDER_ORDER = 'qwen,groq';
+    process.env.QWEN_ENABLED = 'false';
+    process.env.AI_PROVIDER_FALLBACK_ENABLED = 'true';
+    const manager: any = new AIProviderManager();
+    const qwen = provider('qwen', 'must-not-run');
+    const groq = provider('groq', 'groq-ok');
+    manager.providers = [qwen, groq];
+    await expect(manager.generateWithMetadata({ prompt: 'x' })).resolves.toMatchObject({ provider: 'groq', text: 'groq-ok' });
+    expect(qwen.generate).not.toHaveBeenCalled();
   });
 
   it('reports provider/model provenance when the primary provider succeeds', async () => {
