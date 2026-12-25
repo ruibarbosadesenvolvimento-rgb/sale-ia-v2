@@ -11,6 +11,7 @@ let connection: IORedis | null = null;
 let queue: Queue | null = null;
 let started = false;
 let schedulerTask: ReturnType<typeof cron.schedule> | null = null;
+let schedulerTickRunning = false;
 
 const flag = (name: string) => String(process.env[name] || '').toLowerCase() === 'true';
 
@@ -103,12 +104,16 @@ export function startPostingScheduler() {
   if (started || !flag('SOCIAL_POSTING_ENGINE_ENABLED') || !flag('SOCIAL_POSTING_SCHEDULER_ENABLED')) return false;
   started = true;
   schedulerTask = cron.schedule('* * * * *', async () => {
+    if (schedulerTickRunning) return;
+    schedulerTickRunning = true;
     try {
       await generateScheduledBrandDrafts();
       await enqueueEligiblePostingJobs();
       await reconcilePostingJobs();
     } catch (error: any) {
       console.error('[SOCIAL POSTING] scheduler failed:', String(error?.message || error).slice(0, 400));
+    } finally {
+      schedulerTickRunning = false;
     }
   }, { timezone: process.env.SOCIAL_MEDIA_FACTORY_TIMEZONE || 'America/Sao_Paulo' });
   return true;
@@ -117,6 +122,7 @@ export function startPostingScheduler() {
 export function stopPostingScheduler() {
   schedulerTask?.stop();
   schedulerTask = null;
+  schedulerTickRunning = false;
   started = false;
 }
 
