@@ -215,7 +215,7 @@ router.get('/jobs', async (req, res) => {
   if (req.query.brandId) where.brandId = String(req.query.brandId);
   if (req.query.status) where.status = String(req.query.status);
   if (req.query.socialAccountId) where.socialAccountId = String(req.query.socialAccountId);
-  const jobs = await prisma.socialPostJob.findMany({ where, include: { post: true, brand: true, product: true, socialAccount: { select: { id: true, platform: true, accountName: true, externalId: true, status: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
+  const jobs = await prisma.socialPostJob.findMany({ where, include: { post: { include: { logs: { orderBy: { createdAt: 'desc' }, take: 20 } } }, metrics: { orderBy: { observedAt: 'desc' }, take: 50 }, brand: true, product: true, socialAccount: { select: { id: true, platform: true, accountName: true, externalId: true, status: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
   res.json({ jobs });
 });
 
