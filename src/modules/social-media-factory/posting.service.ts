@@ -232,11 +232,12 @@ export async function resolveUnknownDelivery(input: { jobId: string; delivered: 
     const job = await tx.socialPostJob.findUnique({ where: { id: input.jobId }, include: { post: true } });
     if (!job || job.status !== 'UNKNOWN_DELIVERY') throw new Error('JOB_NOT_AWAITING_RECONCILIATION');
     const status = input.delivered ? 'PUBLISHED' : 'TRANSIENT';
-    await tx.socialPostJob.updateMany({ where: { id: job.id, status: 'UNKNOWN_DELIVERY' }, data: {
+    const changed = await tx.socialPostJob.updateMany({ where: { id: job.id, status: 'UNKNOWN_DELIVERY' }, data: {
       status, externalPostId: input.externalPostId || job.externalPostId,
       publishedUrl: input.publishedUrl || null, nextAttemptAt: input.delivered ? null : new Date(),
       lastError: input.delivered ? null : 'Owner verified that the provider did not publish; retry is explicitly authorized.',
     } });
+    if (!changed.count) throw new Error('JOB_NOT_AWAITING_RECONCILIATION');
     await tx.socialPost.update({ where: { id: job.postId }, data: {
       status, externalPostId: input.externalPostId || job.externalPostId,
       publishedUrl: input.publishedUrl || null, publishedAt: input.delivered ? new Date() : null,
