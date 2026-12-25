@@ -120,8 +120,9 @@ main{min-width:0;padding:28px 34px 55px}.top{display:flex;justify-content:space-
     <form class="prospect-form" id="prospectForm" onsubmit="runProspecting(event)">
       <div class="prospect-field"><label for="pfCity">Cidade *</label><input id="pfCity" value="Poços de Caldas" required></div>
       <div class="prospect-field"><label for="pfState">Estado</label><input id="pfState" value="MG" maxlength="2"></div>
-      <div class="prospect-field"><label for="pfNiche">Nicho *</label><input id="pfNiche" placeholder="ex.: hamburgueria, clínica, advogado" required></div>
-      <div class="prospect-field"><label for="pfSubniche">Subnicho</label><input id="pfSubniche" placeholder="opcional"></div>
+      <div class="prospect-field"><label for="pfMode">Modo de prospecção</label><select id="pfMode"><option value="FULL_PIPELINE" selected>Pipeline completo RB Factory (com demo)</option><option value="WEBSITE_CLIENTS">Encontrar clientes para criação/melhoria de sites</option><option value="SEGMENT_CLIENTS">Encontrar empresas por segmento e região</option></select></div>
+      <div class="prospect-field"><label for="pfNiche">Segmento / nicho *</label><input id="pfNiche" placeholder="ex.: clínicas, distribuidoras, cosméticos" required></div>
+      <div class="prospect-field"><label for="pfSubniche">Subsegmento</label><input id="pfSubniche" placeholder="opcional"></div>
       <div class="prospect-field"><label for="pfMax">Máximo de resultados</label><select id="pfMax"><option>5</option><option selected>10</option><option>20</option><option>50</option></select></div>
       <div class="prospect-field"><label>Modo</label><input value="Pesquisa + qualificação + auditoria" disabled></div>
       <div class="prospect-field full"><div class="prospect-result" id="prospectResult" aria-live="polite"></div></div>
