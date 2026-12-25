@@ -5,6 +5,7 @@ import { getAccount } from '../controllers/accountController';
 import * as listingController from '../controllers/listingController';
 import * as shipmentController from '../controllers/shipmentController';
 import { handleWebhook } from '../notifications/webhookController';
+import { recoverMissedFeeds } from '../controllers/missedFeedsRecoveryController';
 import { healthCheck } from '../controllers/healthController';
 import { syncItems } from '../controllers/syncController';
 import { listItems } from '../controllers/itemsController';
@@ -61,6 +62,10 @@ router.post('/webhooks', rateLimit({ name: 'mercado-livre-webhook', windowMs: 60
 // O accountId continua sendo resolvido no backend; o cliente nunca é considerado
 // uma fonte de autorização por si só.
 router.use(mercadoLivreAdminGuard);
+
+// Recuperação manual dos eventos que o Mercado Livre marcou como perdidos.
+// Esta operação consulta apenas a conta autorizada e enfileira eventos suportados.
+router.post('/webhooks/recover', rateLimit({ name: 'mercado-livre-missed-feeds-recovery', windowMs: 60_000, limit: 10 }), recoverMissedFeeds);
 
 // --- INTELIGÊNCIA DE DROPSHIPPING ---
 // Estes endpoints calculam scores; não publicam anúncios nem criam pedidos.
