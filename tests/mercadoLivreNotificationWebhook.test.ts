@@ -98,4 +98,36 @@ describe('Mercado Livre notification webhook durability', () => {
     expect(response.status).toBe(400);
     expect(db.mercadoLivreWebhookEvent.create).not.toHaveBeenCalled();
   });
+  it('accepts the official relative resource path and stores a canonical API URL', async () => {
+    db.mercadoLivreWebhookEvent.create.mockResolvedValue({ id: 'event-relative' });
+
+    const response = await request(app).post('/webhooks').send({
+      ...payload,
+      resource: '/items/MLB123456',
+    });
+
+    expect(response.status).toBe(200);
+    expect(db.mercadoLivreWebhookEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        resourceId: 'https://api.mercadolibre.com/items/MLB123456',
+        processed: false,
+      }),
+    });
+  });
+
+  it('rejects insecure, credentialed, non-standard-port and traversal resources', async () => {
+    for (const resource of [
+      'http://api.mercadolibre.com/items/MLB123456',
+      'https://user:pass@api.mercadolibre.com/items/MLB123456',
+      'https://api.mercadolibre.com:8443/items/MLB123456',
+      '/items/../users/123',
+      '/items/%2e%2e/users/123',
+      '//evil.example/items/MLB123456',
+    ]) {
+      const response = await request(app).post('/webhooks').send({ ...payload, resource });
+      expect(response.status).toBe(400);
+    }
+    expect(db.mercadoLivreWebhookEvent.create).not.toHaveBeenCalled();
+  });
+
 });
