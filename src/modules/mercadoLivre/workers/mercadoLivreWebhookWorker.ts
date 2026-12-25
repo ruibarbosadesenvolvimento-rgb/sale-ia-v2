@@ -20,8 +20,21 @@ function extractResourceId(resource: string, collection: 'items' | 'orders' | 's
     const url = new URL(resource);
     if (url.protocol !== 'https:' || url.hostname !== 'api.mercadolibre.com' ||
         url.port || url.username || url.password || url.search || url.hash) return '';
-    const pattern = collection === 'items' ? '[A-Za-z0-9_-]{1,40}' : '\\d{1,30}';
-    const match = url.pathname.match(new RegExp('^/' + collection + '/(' + pattern + ')
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== collection) return '';
+    const id = parts[1];
+    const valid = collection === 'items'
+      ? /^[A-Za-z0-9_-]{1,40}$/.test(id)
+      : /^[0-9]{1,30}$/.test(id);
+    return valid ? id : '';
+  } catch {
+    return '';
+  }
+}
+
+function isNotFound(error: any): boolean {
+  return Number(error?.response?.status) === 404 || Number(error?.status) === 404;
+}
 
 class MercadoLivreWebhookWorker {
   private timer: NodeJS.Timeout | null = null;
