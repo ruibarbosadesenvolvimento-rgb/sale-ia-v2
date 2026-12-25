@@ -7,11 +7,28 @@ const MAX_RESOURCE_LENGTH = 500;
 
 function normalizeResource(resource: unknown) {
   if (typeof resource !== 'string') throw new Error('INVALID_WEBHOOK_RESOURCE');
-  if (resource.length < 1 || resource.length > MAX_RESOURCE_LENGTH) throw new Error('INVALID_WEBHOOK_RESOURCE');
+  const raw = resource.trim();
+  if (!raw || raw.length > MAX_RESOURCE_LENGTH || raw.includes('\\\\') ||
+      /(^|\\/)\\.{1,2}(\\/|$)|%2e/i.test(raw)) {
+    throw new Error('INVALID_WEBHOOK_RESOURCE');
+  }
 
   try {
-    const url = new URL(resource);
-    if (url.protocol !== 'https:' || url.hostname !== 'api.mercadolibre.com') {
+    // Mercado Livre sends resource as a relative path (for example
+    // /orders/123). Absolute URLs are also accepted only for the official API.
+    if (raw.startsWith('//')) throw new Error('INVALID_WEBHOOK_RESOURCE');
+    const url = raw.startsWith('/')
+      ? new URL(raw, 'https://api.mercadolibre.com')
+      : new URL(raw);
+
+    if (url.protocol !== 'https:' ||
+        url.hostname !== 'api.mercadolibre.com' ||
+        url.port ||
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash ||
+        url.pathname.length < 2) {
       throw new Error('INVALID_WEBHOOK_RESOURCE');
     }
     return url.toString();
