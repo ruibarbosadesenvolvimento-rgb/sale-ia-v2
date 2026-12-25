@@ -1,101 +1,135 @@
 import { Request, Response } from 'express';
 import { prisma } from '../../mercadoLivre/lib/prisma';
+import { timingSafeSecret } from '../../../middlewares/security';
+
+const MAX_EXTERNAL_ID = 200;
+const MAX_PRODUCT_ID = 160;
+const MAX_PRODUCT_NAME = 200;
+
+function textValue(value: unknown, max: number): string {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value).trim().slice(0, max);
+}
+
+function matchesExisting(existing: any, input: {
+  provider: string;
+  externalId: string;
+  productExternalId: string;
+  amount: number;
+  commission: number;
+  status: string;
+}): boolean {
+  return existing.provider === input.provider &&
+    Number(existing.amount) === input.amount &&
+    Number(existing.commission) === input.commission &&
+    existing.status === input.status &&
+    existing.produto?.externalId === input.productExternalId;
+}
 
 export const handleAffiliateWebhook = async (req: Request, res: Response) => {
+  const expectedKey = process.env.AFFILIATE_WEBHOOK_KEY;
+  if (!timingSafeSecret(expectedKey, req.header('x-affiliate-webhook-key'))) {
+    return res.status(401).json({ success: false, error: 'AFFILIATE_WEBHOOK_UNAUTHORIZED' });
+  }
+
+  const provider = textValue(req.params.provider, 40).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(provider)) {
+    return res.status(400).json({ success: false, error: 'AFFILIATE_PROVIDER_INVALID' });
+  }
+
+  const payload = req.body;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return res.status(400).json({ success: false, error: 'AFFILIATE_WEBHOOK_PAYLOAD_INVALID' });
+  }
+
+  const rawExternalId = payload.transaction_id ?? payload.id ?? payload.receipt ?? payload.order_id;
+  const externalId = textValue(rawExternalId, MAX_EXTERNAL_ID);
+  const productExternalId = textValue(payload.product_id ?? payload.produtoid, MAX_PRODUCT_ID);
+  const amountRaw = payload.amount ?? payload.valor ?? payload.total;
+  const commissionRaw = payload.commission ?? payload.comissao;
+  const status = textValue(payload.status, 30).toUpperCase();
+  const affiliateCode = textValue(payload.affiliate_code ?? payload.afiliado ?? payload.clickbank_affiliate, 120);
+  const amount = amountRaw === undefined || amountRaw === null || amountRaw === '' ? NaN : Number(amountRaw);
+  const commission = commissionRaw === undefined || commissionRaw === null || commissionRaw === '' ? NaN : Number(commissionRaw);
+
+  if (!externalId) return res.status(400).json({ success: false, error: 'AFFILIATE_EXTERNAL_ID_REQUIRED' });
+  if (!productExternalId) return res.status(400).json({ success: false, error: 'AFFILIATE_PRODUCT_ID_REQUIRED' });
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) {
+    return res.status(400).json({ success: false, error: 'AFFILIATE_AMOUNT_INVALID' });
+  }
+  // Never invent a commission percentage or amount when the provider omits it.
+  if (!Number.isFinite(commission) || commission < 0 || commission > amount) {
+    return res.status(400).json({ success: false, error: 'AFFILIATE_COMMISSION_INVALID' });
+  }
+  if (!status || !/^[A-Z0-9_-]{1,30}$/.test(status)) {
+    return res.status(400).json({ success: false, error: 'AFFILIATE_STATUS_REQUIRED' });
+  }
+  if (!['PENDING', 'CONFIRMED', 'APPROVED', 'COMPLETED', 'PAID'].includes(status)) {
+    return res.status(409).json({ success: false, error: 'AFFILIATE_STATUS_REQUIRES_RECONCILIATION' });
+  }
+
+  const productName = textValue(payload.product_name ?? payload.titulo, MAX_PRODUCT_NAME) || `Produto ${productExternalId}`;
+  const affiliateUrl = textValue(payload.affiliate_link ?? payload.link, 2048);
+  const commissionRate = Number(((commission / amount) * 100).toFixed(4));
+  const sanitizedPayload = JSON.stringify({
+    provider,
+    externalId,
+    productExternalId,
+    amount,
+    commission,
+    affiliateCode: affiliateCode || null,
+    status,
+  });
+
+  const input = { provider, externalId, productExternalId, amount, commission, status };
+
   try {
-    const { provider } = req.params;
-    const webhookKey = req.headers['x-affiliate-webhook-key'] as string;
-
-    // 1. Validação da chave de segurança
-    const expectedKey = process.env.AFFILIATE_WEBHOOK_KEY;
-    if (!expectedKey || webhookKey !== expectedKey) {
-      console.warn('[Webhook] Chave inválida para provider: ' + provider);
-      return res.status(401).json({ error: 'Chave de webhook inválida ou não configurada' });
-    }
-
-    const payload = req.body;
-    const rawPayload = JSON.stringify(payload);
-
-    // 2. Extração de dados (mapeamento flexível para diferentes providers)
-    const externalId = String(
-      payload.transaction_id || payload.id || payload.receipt || payload.order_id
-    );
-    const productExternalId = String(
-      payload.product_id || payload.produtoid || 'UNKNOWN'
-    );
-    const amount = parseFloat(
-      payload.amount || payload.valor || payload.total || 0
-    );
-    const commission = parseFloat(
-      payload.commission || payload.comissao || (amount * 0.1)
-    );
-    const affiliateCode = String(
-      payload.affiliate_code || payload.afiliado || payload.clickbank_affiliate || 'UNKNOWN'
-    );
-    const statusRaw = String(payload.status || 'CONFIRMED').toUpperCase();
-
-    if (!externalId || externalId === 'undefined') {
-      return res.status(400).json({ error: 'ID externo da transação não encontrado no payload' });
-    }
-
-    // 3. Idempotência: Verifica se já processamos essa transação
-    const existingTransaction = await prisma.affiliateTransaction.findUnique({
-      where: { externalId }
+    const existing = await prisma.affiliateTransaction.findUnique({
+      where: { externalId },
+      include: { produto: { select: { externalId: true } } },
     });
-
-    if (existingTransaction) {
-      console.log('[Webhook] Transação já processada (idempotente): ' + externalId);
-      return res.status(200).json({
-        message: 'Webhook recebido e já processado anteriormente',
-        id: existingTransaction.id
-      });
+    if (existing) {
+      if (!matchesExisting(existing, input)) {
+        return res.status(409).json({ success: false, error: 'AFFILIATE_TRANSACTION_CONFLICT' });
+      }
+      return res.status(200).json({ success: true, id: existing.id, idempotent: true });
     }
 
-    // 4. Processamento Atômico (Transação no Prisma)
     const result = await prisma.$transaction(async (tx) => {
-      // 4.1. Buscar ou criar o produto (fallback seguro)
-      let network = await tx.affiliateNetwork.findFirst({ where: { slug: provider.toLowerCase() } });
-      if (!network) {
-        network = await tx.affiliateNetwork.create({
-          data: {
-            name: provider,
-            slug: provider.toLowerCase().replace(/[^a-z0-9-]/g, '-'),
-            type: 'AFFILIATE_NETWORK',
-            status: 'CONFIGURED'
-          }
-        });
-      }
+      const network = await tx.affiliateNetwork.upsert({
+        where: { slug: provider },
+        create: {
+          name: provider,
+          slug: provider,
+          type: 'AFFILIATE_NETWORK',
+          status: 'CONFIGURED',
+        },
+        update: {},
+      });
 
       let product = await tx.affiliateProduct.findFirst({
-        where: { networkId: network.id, externalId: productExternalId }
+        where: { networkId: network.id, externalId: productExternalId },
       });
-
       if (!product) {
         product = await tx.affiliateProduct.create({
           data: {
             networkId: network.id,
             externalId: productExternalId,
-            name: payload.product_name || payload.titulo || ('Produto ' + productExternalId),
+            name: productName,
             price: amount,
-            commissionRate: 10,
-            affiliateUrl: payload.link || null,
+            commissionRate,
+            commissionAmount: commission,
+            affiliateUrl: affiliateUrl || null,
             opportunityScore: 0,
-            status: 'DISCOVERED'
-          }
+            status: 'DISCOVERED',
+          },
         });
       }
 
-      // 4.2. Buscar afiliado pelo código (slug ou código externo)
-      const affiliate = await tx.affiliate.findFirst({
-        where: {
-          OR: [
-            { slug: affiliateCode },
-            { name: { contains: affiliateCode } }
-          ]
-        }
-      });
+      const affiliate = affiliateCode
+        ? await tx.affiliate.findFirst({ where: { slug: affiliateCode } })
+        : null;
 
-      // 4.3. Criar a Transação Financeira (Ledger)
       const transaction = await tx.affiliateTransaction.create({
         data: {
           externalId,
@@ -104,12 +138,11 @@ export const handleAffiliateWebhook = async (req: Request, res: Response) => {
           affiliateId: affiliate ? affiliate.id : null,
           amount,
           commission,
-          status: statusRaw,
-          rawPayload
-        }
+          status,
+          rawPayload: sanitizedPayload,
+        },
       });
 
-      // 4.4. Criar a Venda (Sale) vinculada, se houver afiliado identificado
       if (affiliate) {
         await tx.affiliateSale.create({
           data: {
@@ -118,36 +151,39 @@ export const handleAffiliateWebhook = async (req: Request, res: Response) => {
             webhookEventId: transaction.id,
             source: provider.toUpperCase(),
             amount,
-            commissionRate: product.commissionRate || 10,
+            commissionRate,
             commissionAmount: commission,
-            status: (statusRaw === 'CONFIRMED' || statusRaw === 'APPROVED') ? 'APPROVED' : 'PENDING',
-            metadata: rawPayload
-          }
-        });
-
-        // Atualiza métricas do produto automaticamente
-        await tx.affiliateProduct.update({
-          where: { id: product.id },
-          data: {
-            lastScannedAt: new Date()
-          }
+            status: ['CONFIRMED', 'APPROVED', 'COMPLETED', 'PAID'].includes(status) ? 'APPROVED' : 'PENDING',
+            metadata: sanitizedPayload,
+          },
         });
       }
 
-      return { transaction, product, affiliate };
+      return { transaction, affiliateMatched: Boolean(affiliate) };
     });
 
-    console.log('[Webhook] Processado com sucesso: ' + provider + ' - ' + externalId);
     return res.status(200).json({
-      message: 'Webhook processado com sucesso',
-      transactionId: result.transaction.id
+      success: true,
+      transactionId: result.transaction.id,
+      affiliateMatched: result.affiliateMatched,
+      idempotent: false,
     });
-
-  } catch (error) {
-    console.error('[Webhook Error]', error);
-    return res.status(500).json({
-      error: 'Erro interno ao processar webhook',
-      details: error instanceof Error ? error.message : 'Unknown error'
+  } catch (error: any) {
+    if (error?.code === 'P2002') {
+      const duplicate = await prisma.affiliateTransaction.findUnique({
+        where: { externalId },
+        include: { produto: { select: { externalId: true } } },
+      });
+      if (duplicate && matchesExisting(duplicate, input)) {
+        return res.status(200).json({ success: true, id: duplicate.id, idempotent: true });
+      }
+      if (duplicate) return res.status(409).json({ success: false, error: 'AFFILIATE_TRANSACTION_CONFLICT' });
+    }
+    console.error('[AFFILIATE WEBHOOK] Processing failed', {
+      requestId: (req as any).requestId,
+      provider,
+      errorCode: error instanceof Error ? error.message.slice(0, 80) : 'UNKNOWN',
     });
+    return res.status(500).json({ success: false, error: 'AFFILIATE_WEBHOOK_PROCESSING_FAILED' });
   }
 };
