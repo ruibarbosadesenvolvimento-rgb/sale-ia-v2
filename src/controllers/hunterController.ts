@@ -4,8 +4,8 @@ import { hunterService } from '../services/hunterService';
 function ok(res:Response,data:any){ return res.json({success:true,data}); }
 function fail(res:Response,e:any){
   const code=String(e?.message||'HUNTER_ERROR');
-  const clientErrors=['HUNTER_SEGMENT_REQUIRED','HUNTER_REGION_REQUIRED','HUNTER_MODE_INVALID'];
-  return res.status(clientErrors.includes(code)?400:code==='GEMINI_API_KEY_NOT_CONFIGURED'?503:500)
+  const clientErrors=['HUNTER_SEGMENT_REQUIRED','HUNTER_REGION_REQUIRED','HUNTER_MODE_INVALID','HUNTER_EVIDENCE_CLAIM_REQUIRED','HUNTER_EVIDENCE_URL_INVALID'];
+  return res.status(code==='HUNTER_OPPORTUNITY_NOT_FOUND'?404:clientErrors.includes(code)?400:code==='GEMINI_API_KEY_NOT_CONFIGURED'?503:500)
     .json({success:false,error:code});
 }
 
