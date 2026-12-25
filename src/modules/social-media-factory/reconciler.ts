@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 const STALE_PROCESSING_MS = 10 * 60 * 1000;
 
 async function transition(job: any, status: 'PUBLISHED' | 'PERMANENT' | 'UNKNOWN_DELIVERY', message: string): Promise<boolean> {
-  await prisma.$transaction(async tx => {
+  return prisma.$transaction(async tx => {
     const changed = await tx.socialPostJob.updateMany({ where: { id: job.id, status: 'PROCESSING', updatedAt: job.updatedAt }, data: {
       status,
       lastError: status === 'PUBLISHED' ? null : message.slice(0, 500),
