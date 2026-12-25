@@ -20,6 +20,7 @@ O arquivo .gitignore já exclui .env e libera apenas .env.example. Portanto, o a
 
 | Integração | Credencial/ação | Situação no código |
 |---|---|---|
+| Open Places API | API Key | Provedor alternativo de prospecção; 2.500 buscas iniciais sem cartão, cota única por conta; dados Overture e cobertura variável |
 | Gemini | API Key | Integrado ao provedor de IA do Site Factory |
 | Netlify | Personal Access Token | Integrado à publicação de sites |
 | Mercado Livre | App ID, Client Secret e OAuth do vendedor | OAuth implementado |
@@ -591,3 +592,24 @@ Uma credencial só deve ser marcada como pronta depois de:
 - [ ] Não expor tokens, secrets ou dados pessoais nos logs.
 
 Depois que as primeiras chaves forem criadas, informe somente os nomes das variáveis preenchidas e quais testes deram certo. Nunca envie o conteúdo das chaves ou secrets.
+
+
+### 3.6 Open Places API — OPEN_PLACES_API_KEY (alternativa sem cartão)
+
+Uso: pesquisar empresas por segmento em torno das coordenadas da cidade, usando dados abertos Overture. O adaptador do SALE-IA geocodifica a cidade uma vez e reutiliza o resultado em memória; a consulta de empresas é feita no servidor, sem expor a chave no navegador.
+
+1. Abra https://openplacesapi.com/ e selecione **Get a free API key**.
+2. Crie a conta com Google ou GitHub.
+3. No painel, crie uma API key e copie-a; a chave é exibida uma única vez.
+4. A oferta inicial informada pelo provedor é de 2.500 pesquisas gratuitas por conta, sem cartão e sem cobrança automática/overage.
+5. No arquivo .env local, preencha OPEN_PLACES_API_KEY e defina OPEN_PLACES_ENABLED=true.
+6. Mantenha GOOGLE_PLACES_ENABLED=false enquanto não houver necessidade de usar o Google.
+7. Execute uma pesquisa-piloto de cidade/segmento e confira nomes, endereços, telefone e website antes de aprovar qualquer demo.
+
+Limites importantes: o provedor informa que buscas por texto retornam no máximo 20 resultados por chamada; cobertura e preenchimento variam por cidade. Não fornece avaliações, fotos nem horários. A franquia de 2.500 buscas é inicial e única por conta; quando esgotada, a API interrompe novas pesquisas até aquisição de créditos. Não tratar a base como lista completa de empresas.
+
+O geocoding usa Nominatim/OpenStreetMap com cache local em memória e serialização das consultas para respeitar o limite público. O adaptador envia User-Agent identificável. Para uso em grande escala, substituir o geocoder público por serviço próprio/comercial compatível com a política.
+
+Documentação: https://openplacesapi.com/docs  
+Preços e franquia: https://openplacesapi.com/  
+Política de uso do Nominatim: https://operations.osmfoundation.org/policies/nominatim/
