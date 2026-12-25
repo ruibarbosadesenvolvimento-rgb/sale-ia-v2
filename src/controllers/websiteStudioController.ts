@@ -294,6 +294,15 @@ export const websiteStudioController = {
       }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
+      // Demo HTML is AI/provider-generated and served from the app origin.
+      // A CSP sandbox gives it an opaque origin so scripts cannot read app
+      // storage/cookies or access same-origin administrative endpoints.
+      res.setHeader(
+        'Content-Security-Policy',
+        "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src https: data: blob:; script-src https: 'unsafe-inline' 'unsafe-eval'; style-src https: 'unsafe-inline'; img-src https: data: blob:; font-src https: data:; connect-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
       res.send(demo.sourceCode);
     } catch (e: any) {
       console.error('[Studio] getHtml:', e.message);
