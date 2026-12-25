@@ -18,12 +18,14 @@ function matchesExisting(existing: any, input: {
   amount: number;
   commission: number;
   status: string;
+  affiliateCode: string;
 }): boolean {
   return existing.provider === input.provider &&
     Number(existing.amount) === input.amount &&
     Number(existing.commission) === input.commission &&
     existing.status === input.status &&
-    existing.produto?.externalId === input.productExternalId;
+    existing.produto?.externalId === input.productExternalId &&
+    (existing.affiliate?.slug || '') === input.affiliateCode;
 }
 
 export const handleAffiliateWebhook = async (req: Request, res: Response) => {
@@ -48,7 +50,7 @@ export const handleAffiliateWebhook = async (req: Request, res: Response) => {
   const amountRaw = payload.amount ?? payload.valor ?? payload.total;
   const commissionRaw = payload.commission ?? payload.comissao;
   const status = textValue(payload.status, 30).toUpperCase();
-  const affiliateCode = textValue(payload.affiliate_code ?? payload.afiliado ?? payload.clickbank_affiliate, 120);
+  const affiliateCode = textValue(payload.affiliate_code ?? payload.afiliado ?? payload.clickbank_affiliate, 120).toLowerCase();
   const amount = amountRaw === undefined || amountRaw === null || amountRaw === '' ? NaN : Number(amountRaw);
   const commission = commissionRaw === undefined || commissionRaw === null || commissionRaw === '' ? NaN : Number(commissionRaw);
 
@@ -81,12 +83,12 @@ export const handleAffiliateWebhook = async (req: Request, res: Response) => {
     status,
   });
 
-  const input = { provider, externalId, productExternalId, amount, commission, status };
+  const input = { provider, externalId, productExternalId, amount, commission, status, affiliateCode };
 
   try {
     const existing = await prisma.affiliateTransaction.findUnique({
       where: { externalId },
-      include: { produto: { select: { externalId: true } } },
+      include: { produto: { select: { externalId: true } }, affiliate: { select: { slug: true } } },
     });
     if (existing) {
       if (!matchesExisting(existing, input)) {
