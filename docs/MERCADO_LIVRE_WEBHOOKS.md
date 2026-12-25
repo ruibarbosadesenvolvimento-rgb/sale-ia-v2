@@ -32,6 +32,37 @@ O Mercado Livre envia `resource` como caminho relativo, por exemplo `/orders/123
 
 O worker inicia junto com o servidor, busca até 20 eventos por ciclo e usa intervalo padrão de 60 segundos (`MERCADO_LIVRE_WEBHOOK_WORKER_INTERVAL_MS` pode ajustar o intervalo, mínimo 5 segundos). Eventos transitórios permanecem pendentes para retry; recursos 404 são encerrados; tópicos ainda não implementados permanecem pendentes e são contabilizados nos logs.
 
+### Recuperar notificações perdidas
+
+Exemplo para pedidos:
+
+```http
+POST /api/mercadolivre/webhooks/recover
+Content-Type: application/json
+x-sale-ia-admin-key: SUA_CHAVE_ADMINISTRATIVA
+
+{
+  "accountId": "ID_INTERNO_DA_CONTA",
+  "topic": "orders_v2",
+  "offset": 0,
+  "limit": 10
+}
+```
+
+Exemplo para anúncios:
+
+```json
+{
+  "accountId": "ID_INTERNO_DA_CONTA",
+  "topic": "items",
+  "siteId": "MLB",
+  "offset": 0,
+  "limit": 10
+}
+```
+
+A operação não executa a sincronização no request administrativo; ela enfileira os eventos válidos para o worker. Consulte a resposta de contagens e os logs do worker antes de avançar o offset.
+
 ## Tópicos ainda não processados
 
 Não habilite até existir handler e teste de regressão específico: `payments`, `messages`, `questions`, `claims`, `items_prices` e demais tópicos fora da lista acima. Não marque manualmente esses eventos como processados para ocultar pendências.
@@ -44,7 +75,10 @@ Não habilite até existir handler e teste de regressão específico: `payments`
 - `MERCADO_LIVRE_APP_ID` valida que o evento declara a aplicação esperada, mas não é uma assinatura criptográfica. O worker não confia no estado enviado pelo webhook: consulta o recurso diretamente pela API usando o token OAuth da conta.
 - Não registre tokens, segredos, payloads completos ou dados pessoais nos logs.
 - Monitore eventos pendentes e falhas do worker. Não faça reprocessamento manual em massa sem identificar a causa.
-- Use `missed_feeds` para recuperação de notificações perdidas; a documentação oficial informa até dois dias de histórico. Para o tópico `items`, a consulta também requer `site_id`. A recuperação automatizada de `missed_feeds` ainda não está implementada neste projeto.
+- Use o endpoint administrativo `POST /api/mercadolivre/webhooks/recover` para recuperar notificações perdidas. A operação exige `MERCADO_LIVRE_APP_ID`, conta ativa e chave administrativa; limite de 10 chamadas/minuto.
+- O corpo aceita `accountId`, `topic`, `offset`, `limit`; para `items`, informe também `siteId` (por exemplo `MLB`). Tópicos aceitos: `items`, `orders_v2`, `shipments`.
+- A recuperação filtra por `application_id` e `user_id` da conta selecionada, deduplica eventos já enfileirados e retorna contagens de recebidos/inseridos/duplicados/ignorados. O worker processa os novos eventos no ciclo normal.
+- A documentação oficial informa até dois dias de histórico. Para o tópico `items`, a consulta também requer `site_id`.
 
 ## Testes antes de produção
 
