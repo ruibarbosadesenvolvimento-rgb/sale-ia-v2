@@ -65,7 +65,7 @@ router.use(mercadoLivreAdminGuard);
 
 // Recuperação manual dos eventos que o Mercado Livre marcou como perdidos.
 // Esta operação consulta apenas a conta autorizada e enfileira eventos suportados.
-router.post('/webhooks/recover', recoverMissedFeeds);
+router.post('/webhooks/recover', rateLimit({ name: 'mercado-livre-missed-feeds-recovery', windowMs: 60_000, limit: 10 }), recoverMissedFeeds);
 
 // --- INTELIGÊNCIA DE DROPSHIPPING ---
 // Estes endpoints calculam scores; não publicam anúncios nem criam pedidos.
