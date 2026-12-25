@@ -18,12 +18,13 @@ export async function generateCreative(input: {
   product?: SocialProduct | null;
   platform: string;
   angle: string;
+  instructions?: string;
 }): Promise<GeneratedCreative> {
   const brandClaims = parseEvidence(input.brand.verifiedClaims);
   const productClaims = input.product ? parseEvidence(input.product.verifiedClaims) : [];
   const verifiedClaims = [...brandClaims, ...productClaims];
   const facts = [...parseEvidence(input.brand.facts), ...(input.product ? parseEvidence(input.product.facts) : [])];
-  const availableProviders = aiProviderManager.getAvailableProviders().filter(provider => provider.available);
+  const availableProviders = aiProviderManager.getAvailableProviders().filter(provider => provider.available && provider.enabled !== false);
   if (!availableProviders.length) throw new Error('AI_PROVIDER_NOT_CONFIGURED');
   const result = await aiProviderManager.generateWithMetadata({
     jsonMode: true,
@@ -45,6 +46,7 @@ export async function generateCreative(input: {
       `PRODUCT_REGISTERED_IMAGES: ${input.product?.imageUrls || '[]'}`,
       `PLATFORM: ${input.platform}`,
       `ANGLE: ${input.angle}`,
+      `ADDITIONAL_INSTRUCTIONS: ${(input.instructions || '').slice(0, 2000)}`,
       `FACTS (context only): ${JSON.stringify(facts)}`,
       `VERIFIED_CLAIMS: ${JSON.stringify(verifiedClaims)}`,
     ].join('\n'),
