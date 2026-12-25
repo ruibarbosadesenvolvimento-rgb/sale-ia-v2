@@ -67,6 +67,48 @@ describe('PaymentService -> Sale Flow (Checkpoint 09.10)', () => {
     expect(payments.length).toBe(1);
     expect(sales.length).toBe(1);
     expect(result2.id).toBe(payments[0].id);
+    expect(result2.idempotent).toBe(true);
+  });
+
+  it('deve rejeitar reutilização de transactionId em outro pedido ou valor', async () => {
+    const leadA = await prisma.lead.create({ data: { phone: '55118' + Date.now().toString().slice(-7), name: 'Teste A' } });
+    const leadB = await prisma.lead.create({ data: { phone: '55117' + (Date.now() + 1).toString().slice(-7), name: 'Teste B' } });
+    const orderA = await prisma.order.create({ data: { leadId: leadA.id, totalValue: 75, status: 'AGUARDANDO_PAGAMENTO' } });
+    const orderB = await prisma.order.create({ data: { leadId: leadB.id, totalValue: 75, status: 'AGUARDANDO_PAGAMENTO' } });
+
+    await paymentService.confirmPayment({ orderId: orderA.id, transactionId: 'tx_cross_order_123', amount: 75 });
+
+    await expect(paymentService.confirmPayment({
+      orderId: orderB.id,
+      transactionId: 'tx_cross_order_123',
+      amount: 75,
+    })).rejects.toThrow('TRANSACTION_ID_CONFLICT');
+
+    await expect(paymentService.confirmPayment({
+      orderId: orderA.id,
+      transactionId: 'tx_cross_order_123',
+      amount: 70,
+    })).rejects.toThrow('TRANSACTION_ID_CONFLICT');
+
+    expect(await prisma.payment.count({ where: { transactionId: 'tx_cross_order_123' } })).toBe(1);
+    expect(await prisma.sale.count({ where: { leadId: leadA.id } })).toBe(1);
+    expect(await prisma.sale.count({ where: { leadId: leadB.id } })).toBe(0);
+  });
+
+  it('não deve criar segunda venda para pedido já pago com outra transactionId', async () => {
+    const lead = await prisma.lead.create({ data: { phone: '55116' + Date.now().toString().slice(-7), name: 'Teste pedido pago' } });
+    const order = await prisma.order.create({ data: { leadId: lead.id, totalValue: 120, status: 'AGUARDANDO_PAGAMENTO' } });
+
+    await paymentService.confirmPayment({ orderId: order.id, transactionId: 'tx_paid_once_123', amount: 120 });
+
+    await expect(paymentService.confirmPayment({
+      orderId: order.id,
+      transactionId: 'tx_paid_twice_456',
+      amount: 120,
+    })).rejects.toThrow('ORDER_ALREADY_PAID');
+
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(1);
+    expect(await prisma.sale.count({ where: { leadId: lead.id } })).toBe(1);
   });
 
   it('deve rejeitar pagamento com valor incorreto', async () => {
