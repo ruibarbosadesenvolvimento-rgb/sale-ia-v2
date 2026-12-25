@@ -19,7 +19,7 @@ jest.mock('../src/modules/social-media-factory/creative-generator', () => ({ gen
 
 import {
   approvePostingJob, createPostingDraft, hashPostContent, processPostingJob,
-  regeneratePostingDraft, retryDelayMs, stablePostContent, updatePostingDraft,
+  regeneratePostingDraft, resolveUnknownDelivery, retryDelayMs, stablePostContent, updatePostingDraft,
 } from '../src/modules/social-media-factory/posting.service';
 import { classifyHttpFailure, SocialPublisherError, transportFailure } from '../src/modules/social-media-factory/publisher.interface';
 
@@ -146,6 +146,15 @@ describe('Social Auto Post Engine safety and state', () => {
     await expect(updatePostingDraft('job-1', { caption: 'silent rewrite' })).rejects.toThrow('APPROVED_CONTENT_IMMUTABLE');
     expect(job.contentHash).toBe(approvedHash);
     expect(dbPost.caption).toBe('Approved caption');
+  });
+
+  it('rejects a duplicate manual reconciliation when the status compare-and-set loses', async () => {
+    preparePostingJob('UNKNOWN_DELIVERY');
+    mockPrisma.socialPostJob.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(resolveUnknownDelivery({ jobId: 'job-1', delivered: true, evidence: 'Verified in provider dashboard' }))
+      .rejects.toThrow('JOB_NOT_AWAITING_RECONCILIATION');
+    expect(mockPrisma.socialPost.update).not.toHaveBeenCalled();
+    expect(mockPrisma.socialPublishLog.create).not.toHaveBeenCalled();
   });
 
   it('records only published evidence and distinguishes failure classes', async () => {
