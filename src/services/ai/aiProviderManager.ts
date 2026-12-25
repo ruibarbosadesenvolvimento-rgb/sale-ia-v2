@@ -14,7 +14,10 @@ export class AIProviderManager {
     return order.length ? [...new Set(order)] : ['gemini', 'groq', 'ollama', 'openai'];
   }
   getAvailableProviders() {
-    return this.providers.map(provider => ({ name: provider.name, available: provider.isAvailable(), model: provider.modelName?.() || provider.name, enabled: provider.name !== 'qwen' || String(process.env.QWEN_ENABLED || '').toLowerCase() === 'true' }));
+    return this.providers.map(provider => {
+      const enabled = provider.name !== 'qwen' || String(process.env.QWEN_ENABLED || '').toLowerCase() === 'true';
+      return { name: provider.name, available: enabled && provider.isAvailable(), model: provider.modelName?.() || provider.name, enabled };
+    });
   }
   async generateWithMetadata(request: AIRequest, preferredProvider?: AIProviderName): Promise<AIGenerationResult | null> {
     const order = preferredProvider ? [preferredProvider, ...this.configuredOrder.filter(name => name !== preferredProvider)] : this.configuredOrder;
