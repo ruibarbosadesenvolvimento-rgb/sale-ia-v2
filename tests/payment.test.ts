@@ -97,7 +97,7 @@ describe('PaymentService -> Sale Flow (Checkpoint 09.10)', () => {
   });
 
   it('não deve criar segunda venda para pedido já pago com outra transactionId', async () => {
-    const lead = await prisma.lead.create({ data: { phone: '55116' + Date.now().toString().slice(-7), name: 'Teste pedido pago' } });
+    const lead = await prisma.lead.create({ data: { phone: '55116-' + randomUUID(), name: 'Teste pedido pago' } });
     const order = await prisma.order.create({ data: { leadId: lead.id, totalValue: 120, status: 'AGUARDANDO_PAGAMENTO' } });
 
     await paymentService.confirmPayment({ orderId: order.id, transactionId: 'tx_paid_once_123', amount: 120 });
@@ -139,8 +139,8 @@ describe('Payment Webhook HTTP Integration (Checkpoint 09.11)', () => {
   const paymentWebhookSecret = 'payment-webhook-integration-test-secret';
   let testLeadId: string;
   let testOrderId: string;
-  let defaultProviderLeadId: string;
-  let defaultProviderOrderId: string;
+  let defaultProviderLeadId = '';
+  let defaultProviderOrderId = '';
   const testTransactionId = 'webhook_tx_' + randomUUID();
   const testAmount = 150.00;
 
