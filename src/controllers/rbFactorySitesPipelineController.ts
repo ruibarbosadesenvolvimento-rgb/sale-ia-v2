@@ -148,9 +148,15 @@ export const rbFactorySitesPipelineController = {
       const contactFilters: Array<{ phone?: string; email?: string }> = [];
       if (demo.prospect.phone) contactFilters.push({ phone: demo.prospect.phone });
       if (demo.prospect.email) contactFilters.push({ email: demo.prospect.email });
-      let lead = contactFilters.length
-        ? await prisma.lead.findFirst({ where: { OR: contactFilters } })
+
+      // Reutilizar o vínculo já persistido evita criar um lead novo em cada
+      // tentativa de publicação quando a empresa não tem telefone/e-mail.
+      let lead = demo.prospect.linkedLeadId
+        ? await prisma.lead.findUnique({ where: { id: demo.prospect.linkedLeadId } })
         : null;
+      if (!lead && contactFilters.length) {
+        lead = await prisma.lead.findFirst({ where: { OR: contactFilters } });
+      }
       if (!lead) {
         lead = await prisma.lead.create({
           data: {
