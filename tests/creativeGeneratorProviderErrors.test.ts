@@ -32,7 +32,7 @@ describe('social creative provider diagnostics', () => {
   });
 
   it('reports provider request failure when keys exist but generation fails', async () => {
-    mockGetAvailableProviders.mockReturnValue([{ name: 'gemini', available: true }]);
+    mockGetAvailableProviders.mockReturnValue([{ name: 'gemini', available: true, enabled: true }]);
     mockGenerateWithMetadata.mockResolvedValue(null);
     await expect(generateCreative({ brand, platform: 'INSTAGRAM', angle: 'intro' }))
       .rejects.toThrow('AI_PROVIDER_GENERATION_FAILED');
