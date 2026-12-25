@@ -114,8 +114,23 @@ export const hunterService = {
   },
   async addEvidence(opportunityId:string,input:any) {
     await init();
-    const strength=clamp(n(input.strength||50));
-    const ev=[id(),opportunityId,input.sourceUrl||null,input.sourceName||null,String(input.claim||''),input.evidenceType||'WEB',strength];
+    const opportunity = await (prisma as any).$queryRawUnsafe(
+      'SELECT id FROM "HunterOpportunity" WHERE id=? LIMIT 1', opportunityId
+    );
+    if (!opportunity?.[0]) throw new Error('HUNTER_OPPORTUNITY_NOT_FOUND');
+    const claim = String(input.claim || '').trim();
+    if (!claim || claim.length > 2000) throw new Error('HUNTER_EVIDENCE_CLAIM_REQUIRED');
+    const sourceUrl = input.sourceUrl ? String(input.sourceUrl).trim() : '';
+    if (sourceUrl) {
+      try {
+        const parsed = new URL(sourceUrl);
+        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol');
+      } catch {
+        throw new Error('HUNTER_EVIDENCE_URL_INVALID');
+      }
+    }
+    const strength=clamp(input.strength === undefined ? 50 : n(input.strength));
+    const ev=[id(),opportunityId,sourceUrl || null,String(input.sourceName || '').trim() || null,claim,input.evidenceType||'WEB',strength];
     await (prisma as any).$executeRawUnsafe(`INSERT INTO "HunterEvidence" ("id","opportunityId","sourceUrl","sourceName","claim","evidenceType","strength") VALUES (?,?,?,?,?,?,?)`,...ev);
     const rows=await (prisma as any).$queryRawUnsafe('SELECT AVG(strength) as avg FROM "HunterEvidence" WHERE opportunityId=?',opportunityId);
     await (prisma as any).$executeRawUnsafe('UPDATE "HunterOpportunity" SET evidenceScore=?, updatedAt=CURRENT_TIMESTAMP WHERE id=?',Number(rows[0]?.avg||0),opportunityId);
