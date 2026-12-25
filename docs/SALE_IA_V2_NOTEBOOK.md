@@ -1243,3 +1243,23 @@ Reporter atualizado para manter ?ltimo resultado e timestamp por suite quando a 
 ### Social Media Factory + Auto Post - 2026-12-23
 
 Implemented the shared AI provider path, provider provenance, multi-brand/product fields and a non-destructive initial seed. Migration `20261223120000_social_brand_profiles` created, not applied. No commercial claim was added; initial Frei products have only supplied names. Real OAuth publication remains unhomologated. See `docs/SOCIAL_MEDIA_FACTORY_IA.md` and `docs/SOCIAL_AUTO_POST_ENGINE_RUNBOOK.md`.
+
+
+## RB Factory Sites — Named Cloudflare Tunnel
+
+O backend pode ser executado no notebook com bind local em `127.0.0.1` e acesso HTTPS por Named Tunnel. O script `scripts/start-rb-factory-tunnel.ps1` exige `.env`, dependências, build válido, `cloudflared` e `CLOUDFLARE_TUNNEL_TOKEN` definido apenas na sessão do PowerShell.
+
+Antes de expor o serviço:
+- Configure Named Tunnel e Public Hostname apontando para `http://127.0.0.1:3000`.
+- Configure Cloudflare Access com política restrita à identidade do proprietário.
+- Não altere nameservers nem registros raiz ou `www` do domínio usado pela loja/e-mail.
+- Faça backup do SQLite e confirme `DATABASE_URL` antes de iniciar.
+- Nunca coloque token, `.env` ou dados de clientes no Git.
+
+Início no PowerShell, em `C:\\sale-ia-v2`:
+```powershell
+$env:CLOUDFLARE_TUNNEL_TOKEN = "TOKEN_DO_NAMED_TUNNEL"
+powershell -ExecutionPolicy Bypass -File .\\scripts\\start-rb-factory-tunnel.ps1
+```
+
+O script não cria a conta Cloudflare, não configura DNS/Access e não comprova publicação externa. A produção só deve ser considerada validada após health check local, HTTPS externo com Access e teste ponta a ponta de prospecção até publicação Netlify.
