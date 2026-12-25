@@ -121,7 +121,12 @@ export class MercadoLivreSyncService {
 
     const existing = await prisma.mercadoLivreItem.findUnique({ where: { mlItemId: itemId } });
     if (existing) {
-      await prisma.mercadoLivreItem.update({ where: { mlItemId: itemId }, data: dbData });
+      if (existing.accountId !== accountId) throw new Error('ITEM_ACCOUNT_MISMATCH');
+      const { accountId: _accountId, ...accountScopedUpdate } = dbData;
+      await prisma.mercadoLivreItem.update({
+        where: { mlItemId: itemId },
+        data: accountScopedUpdate,
+      });
       return 'updated';
     }
     await prisma.mercadoLivreItem.create({ data: { mlItemId: itemId, ...dbData } });
