@@ -201,3 +201,7 @@ Em produção, `POST /api/webhook` e `POST /api/webhook/whatsapp` exigem o cabe�
 ## Criar e configurar APIs externas
 
 Consulte o guia completo em [`docs/GUIA_CRIACAO_APIS_E_AUTORIZACOES.md`](docs/GUIA_CRIACAO_APIS_E_AUTORIZACOES.md). Ele explica onde criar cada chave, como registrar callbacks OAuth, quais permissões solicitar, onde preencher cada variável do `.env` e quais integrações ainda dependem de alteração no código ou aprovação do provedor. Use `.env.example` como modelo; nunca versione o `.env` real.
+
+
+### Checkout PIX estático
+O checkout gera um QR PIX estático a partir de `PIX_KEY`, `PIX_NAME` e `PIX_CITY`. Sem `PIX_KEY`, a criação do pedido é recusada com `PIX_NOT_CONFIGURED`; não é usado recebedor fictício. A resposta identifica `paymentMode: STATIC_PIX`. A geração do QR não comprova recebimento: a atualização do pedido para pago depende de confirmação confiável por gateway/webhook autenticado. Não tratar o QR estático como cobrança dinâmica nem habilitar confirmação manual em produção.
