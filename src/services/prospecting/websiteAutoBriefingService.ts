@@ -16,7 +16,7 @@ export class WebsiteAutoBriefingService {
 
     const briefing = {
       businessName: prospect.companyName,
-      segment: prospect.segment || prospect.segment,
+      segment: prospect.segment || prospect.category || 'empresa',
       location: {
         city: prospect.city,
         state: prospect.state,
@@ -67,7 +67,7 @@ export class WebsiteAutoBriefingService {
   }
 
   private inferAudience(prospect: any): string {
-    const segment = (prospect.segment || '').toLowerCase();
+    const segment = (prospect.segment || prospect.category || '').toLowerCase();
     
     if (segment.includes('restaurante') || segment.includes('hamburgueria') || segment.includes('pizzaria')) {
       return 'Consumidores locais buscando experiencias gastronomicas';
@@ -96,9 +96,9 @@ export class WebsiteAutoBriefingService {
   }
 
   private inferConversionGoal(prospect: any): string {
-    const segment = (prospect.segment || '').toLowerCase();
+    const segment = (prospect.segment || prospect.category || '').toLowerCase();
     
-    if (segment.includes('restaurante') || segment.includes('hamburgueria')) {
+    if (segment.includes('restaurante') || segment.includes('hamburgueria') || segment.includes('pizzaria')) {
       return 'Reservas ou pedidos via WhatsApp';
     }
     if (segment.includes('clinica') || segment.includes('saude')) {
@@ -142,7 +142,7 @@ export class WebsiteAutoBriefingService {
   }
 
   private recommendArchitecture(prospect: any): string {
-    const segment = (prospect.segment || '').toLowerCase();
+    const segment = (prospect.segment || prospect.category || '').toLowerCase();
     
     if (segment.includes('restaurante') || segment.includes('hamburgueria') || segment.includes('pizzaria')) {
       return 'restaurant-conversion';

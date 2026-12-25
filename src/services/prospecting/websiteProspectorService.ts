@@ -32,13 +32,14 @@ export class WebsiteProspectorService {
         subniche: request.subniche,
         query: `${request.niche} ${request.city || request.region || ''}`.trim(),
         status: 'RUNNING',
-        provider: 'GOOGLE_PLACES',
+        provider: businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN',
         startedAt: new Date(),
       },
     });
 
     try {
       const result = await businessProspectingManager.searchBusinesses(request);
+      const providerName = result.provider || businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN';
       
       let qualifiedCount = 0;
       let createdCount = 0;
@@ -55,7 +56,10 @@ export class WebsiteProspectorService {
         if (existing) {
           duplicateCount++;
           updatedCount++;
-          const websiteStatus = await this.detectWebsiteStatus(business.website);
+          // Uma resposta incompleta do provedor não deve apagar um site já conhecido
+          // nem classificar o negócio incorretamente como "sem site".
+          const effectiveWebsite = business.website || existing.currentWebsite || null;
+          const websiteStatus = await this.detectWebsiteStatus(effectiveWebsite);
 
           await prisma.websiteProspect.update({
             where: { id: existing.id },
@@ -72,7 +76,7 @@ export class WebsiteProspectorService {
               postalCode: business.postalCode || existing.postalCode,
               phone: business.phone || existing.phone,
               whatsapp: business.phone || existing.whatsapp,
-              currentWebsite: business.website ?? null,
+              currentWebsite: effectiveWebsite,
               googleMapsUrl: business.googleMapsUrl || existing.googleMapsUrl,
               description: business.description || existing.description,
               businessHours: business.businessHours || existing.businessHours,
@@ -83,7 +87,7 @@ export class WebsiteProspectorService {
               websiteOpportunityStatus: websiteStatus.opportunityStatus,
               websiteOpportunityScore: websiteStatus.opportunityScore,
               priority: websiteStatus.priority,
-              source: 'GOOGLE_PLACES',
+              source: providerName,
               sourceUrl: business.googleMapsUrl || existing.sourceUrl,
               searchId: search.id,
               prospectingDate: new Date(),
@@ -133,7 +137,7 @@ export class WebsiteProspectorService {
             rating: business.rating || 0,
             reviewCount: business.reviewCount || 0,
             photoCount: business.photoCount || 0,
-            source: 'GOOGLE_PLACES',
+            source: providerName,
             sourceUrl: business.googleMapsUrl,
             websiteStatus: websiteStatus.hasWebsite ? 'HAS_WEBSITE' : 'NO_WEBSITE',
             websiteOpportunityStatus: websiteStatus.opportunityStatus,
@@ -314,7 +318,7 @@ export class WebsiteProspectorService {
         postalCode: details.postalCode || business.postalCode,
         address: details.formattedAddress || business.address,
         phone: details.phone || business.phone,
-        website: details.website ?? null,
+        website: details.website || business.website || null,
         rating: details.rating ?? business.rating,
         reviewCount: details.reviewCount ?? business.reviewCount,
         businessHours: details.businessHours || business.businessHours,
@@ -627,7 +631,7 @@ export class WebsiteProspectorService {
         niche: 'ALL',
         query: 'Todos os nichos em ' + (request.city || request.region || 'regiao'),
         status: 'RUNNING',
-        provider: 'GOOGLE_PLACES',
+        provider: businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN',
         startedAt: new Date()
       }
     });
@@ -673,6 +677,7 @@ export class WebsiteProspectorService {
           const result = await businessProspectingManager.searchBusinesses(
             nicheRequest
           );
+          const providerName = result.provider || businessProspectingManager.getActiveProvider()?.name || 'UNKNOWN';
 
           console.log(
             '[RB FACTORY] Encontrados em ' +
@@ -755,18 +760,15 @@ export class WebsiteProspectorService {
               }
 
               // ------------------------------------------------
-              // DETECÇÃO DA SITUAÇÃO DO SITE
+              // VERIFICAÇÃO DE DUPLICIDADE E PRESERVAÇÃO DO SITE
               // ------------------------------------------------
-              const websiteStatus =
-                await this.detectWebsiteStatus(
-                  business.website
-                );
+              const existing = await this.findDuplicate(business);
+              const effectiveWebsite = business.website || existing?.currentWebsite || null;
 
               // ------------------------------------------------
-              // VERIFICAÇÃO DE DUPLICIDADE NO BANCO
+              // DETECÇÃO DA SITUAÇÃO DO SITE
               // ------------------------------------------------
-              const existing =
-                await this.findDuplicate(business);
+              const websiteStatus = await this.detectWebsiteStatus(effectiveWebsite);
 
               if (existing) {
                 // ----------------------------------------------
@@ -832,7 +834,7 @@ export class WebsiteProspectorService {
                       existing.whatsapp,
 
                     currentWebsite:
-                      business.website ?? null,
+                      effectiveWebsite,
 
                     googleMapsUrl:
                       business.googleMapsUrl ||
@@ -863,7 +865,7 @@ export class WebsiteProspectorService {
                       existing.providerPlaceId,
 
                     source:
-                      'GOOGLE_PLACES',
+                      providerName,
 
                     sourceUrl:
                       business.googleMapsUrl ||
@@ -995,7 +997,7 @@ export class WebsiteProspectorService {
                       business.photoCount || 0,
 
                     source:
-                      'GOOGLE_PLACES',
+                      providerName,
 
                     sourceUrl:
                       business.googleMapsUrl,

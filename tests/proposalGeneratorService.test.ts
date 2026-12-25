@@ -61,6 +61,23 @@ describe('RB Factory Sites proposal generation', () => {
     expect(result.id).toBe('proposal-1');
   });
 
+  it('uses prospect category when segment is missing', async () => {
+    mockDb.websiteProspect.findUnique.mockResolvedValue({
+      ...prospect,
+      segment: null,
+      category: 'Pizzaria',
+    });
+    mockDb.websiteProposal.findFirst.mockResolvedValue(null);
+    mockDb.websiteProposal.create.mockImplementation(async ({ data }: any) => ({
+      id: 'proposal-category',
+      ...data,
+    }));
+
+    const result = await proposalGeneratorService.generateProposal(prospect.id);
+
+    expect(result.content).toContain('Segmento: Pizzaria');
+  });
+
   it('updates the existing proposal on retry instead of creating another one', async () => {
     mockDb.websiteProposal.findFirst.mockResolvedValue({
       id: 'proposal-existing', prospectId: prospect.id,
