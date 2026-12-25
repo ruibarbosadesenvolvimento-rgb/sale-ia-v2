@@ -174,7 +174,7 @@ export const handleAffiliateWebhook = async (req: Request, res: Response) => {
     if (error?.code === 'P2002') {
       const duplicate = await prisma.affiliateTransaction.findUnique({
         where: { externalId },
-        include: { produto: { select: { externalId: true } } },
+        include: { produto: { select: { externalId: true } }, affiliate: { select: { slug: true } } },
       });
       if (duplicate && matchesExisting(duplicate, input)) {
         return res.status(200).json({ success: true, id: duplicate.id, idempotent: true });
