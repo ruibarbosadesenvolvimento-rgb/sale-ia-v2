@@ -41,89 +41,109 @@ export const affiliateActionService = {
   async execute(id: string) {
     const action = await prisma.affiliateAction.findUnique({ where: { id } });
     if (!action) throw new Error('ACTION_NOT_FOUND');
-    if (action.status === 'EXECUTED' || action.status === 'MANUAL_REQUIRED') {
-      return action;
-    }
+    if (action.status === 'EXECUTED' || action.status === 'MANUAL_REQUIRED') return action;
     if (action.status !== 'APPROVED') throw new Error('ACTION_NOT_APPROVED');
 
-    const payload = parsePayload(action.payload);
-
-    if (action.type === 'CAMPAIGN_CREATED') {
-      const campaignId = action.campaignId;
-      if (!campaignId) throw new Error('ACTION_CAMPAIGN_REQUIRED');
-
-      const campaign = await prisma.affiliateCampaign.findUnique({
-        where: { id: campaignId },
-        select: { id: true, name: true, status: true },
-      });
-      if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
-
-      return prisma.affiliateAction.update({
-        where: { id },
-        data: {
-          status: 'EXECUTED',
-          executedAt: new Date(),
-          result: JSON.stringify({
-            type: 'CAMPAIGN_CREATED',
-            campaignId: campaign.id,
-            status: campaign.status,
-            confirmed: true,
-          }),
-        },
-      });
+    // Atomic claim prevents two workers/retries from executing one approved
+    // action concurrently and creating duplicate campaigns.
+    const claim = await prisma.affiliateAction.updateMany({
+      where: { id, status: 'APPROVED' },
+      data: { status: 'EXECUTING' },
+    });
+    if (claim.count !== 1) {
+      const latest = await prisma.affiliateAction.findUnique({ where: { id } });
+      if (latest && (latest.status === 'EXECUTED' || latest.status === 'MANUAL_REQUIRED')) return latest;
+      throw new Error('ACTION_ALREADY_EXECUTING');
     }
 
-    if (action.type === 'CREATE_CAMPAIGN') {
-      if (!payload.productId) throw new Error('ACTION_PRODUCT_REQUIRED');
+    try {
+      const payload = parsePayload(action.payload);
 
-      const product = await prisma.affiliateProduct.findUnique({
-        where: { id: String(payload.productId) },
-      });
-      if (!product) throw new Error('PRODUCT_NOT_FOUND');
+      if (action.type === 'CAMPAIGN_CREATED') {
+        const campaignId = action.campaignId;
+        if (!campaignId) throw new Error('ACTION_CAMPAIGN_REQUIRED');
 
-      const existing = await prisma.affiliateCampaign.findFirst({
-        where: { productId: product.id, name: product.name + ' - campanha de vendas' },
-      });
+        const campaign = await prisma.affiliateCampaign.findUnique({
+          where: { id: campaignId },
+          select: { id: true, name: true, status: true },
+        });
+        if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
 
-      const campaign = existing || await affiliateIntelligenceService.createCampaign({
-        productId: product.id,
-        name: product.name + ' - campanha de vendas',
-        objective: 'SALES',
-        strategy: 'Campanha criada pelo executor supervisionado do Sale-IA.',
-      });
+        return await prisma.affiliateAction.update({
+          where: { id },
+          data: {
+            status: 'EXECUTED',
+            executedAt: new Date(),
+            result: JSON.stringify({
+              type: 'CAMPAIGN_CREATED',
+              campaignId: campaign.id,
+              status: campaign.status,
+              confirmed: true,
+            }),
+          },
+        });
+      }
 
-      return prisma.affiliateAction.update({
-        where: { id },
-        data: {
-          status: 'EXECUTED',
-          executedAt: new Date(),
-          result: JSON.stringify({
-            type: 'CREATE_CAMPAIGN',
-            campaignId: campaign.id,
-            reused: Boolean(existing),
-          }),
-        },
-        include: { campaign: { select: { id: true, name: true } } },
-      });
-    }
+      if (action.type === 'CREATE_CAMPAIGN') {
+        if (!payload.productId) throw new Error('ACTION_PRODUCT_REQUIRED');
 
-    if (action.type === 'REQUEST_AFFILIATION' || action.type === 'AFFILIATE_PRODUCT') {
-      return prisma.affiliateAction.update({
-        where: { id },
-        data: {
-          status: 'MANUAL_REQUIRED',
-          result: JSON.stringify({
-            type: action.type,
-            actionId: action.id,
+        const product = await prisma.affiliateProduct.findUnique({
+          where: { id: String(payload.productId) },
+        });
+        if (!product) throw new Error('PRODUCT_NOT_FOUND');
+
+        const existing = await prisma.affiliateCampaign.findFirst({
+          where: { productId: product.id, name: product.name + ' - campanha de vendas' },
+        });
+
+        const campaign = existing || await affiliateIntelligenceService.createCampaign({
+          productId: product.id,
+          name: product.name + ' - campanha de vendas',
+          objective: 'SALES',
+          strategy: 'Campanha criada pelo executor supervisionado do Sale-IA.',
+        });
+
+        return await prisma.affiliateAction.update({
+          where: { id },
+          data: {
+            status: 'EXECUTED',
+            executedAt: new Date(),
+            result: JSON.stringify({
+              type: 'CREATE_CAMPAIGN',
+              campaignId: campaign.id,
+              reused: Boolean(existing),
+            }),
+          },
+          include: { campaign: { select: { id: true, name: true } } },
+        });
+      }
+
+      if (action.type === 'REQUEST_AFFILIATION' || action.type === 'AFFILIATE_PRODUCT') {
+        return await prisma.affiliateAction.update({
+          where: { id },
+          data: {
             status: 'MANUAL_REQUIRED',
-            reason: 'EXTERNAL_NETWORK_API_REQUIRED',
-            payload,
-            nextStep: 'Complete the partner-network operation and register the resulting affiliate link in Sale-IA.',
-          }),
-        },
-      });
-    }
+            result: JSON.stringify({
+              type: action.type,
+              actionId: action.id,
+              status: 'MANUAL_REQUIRED',
+              reason: 'EXTERNAL_NETWORK_API_REQUIRED',
+              payload,
+              nextStep: 'Complete the partner-network operation and register the resulting affiliate link in Sale-IA.',
+            }),
+          },
+        });
+      }
 
-    throw new Error('ACTION_TYPE_NOT_SUPPORTED');
+      throw new Error('ACTION_TYPE_NOT_SUPPORTED');
+    } catch (error) {
+      // A failed internal operation can be retried. A successful status change
+      // is not reverted because this update only matches EXECUTING.
+      await prisma.affiliateAction.updateMany({
+        where: { id, status: 'EXECUTING' },
+        data: { status: 'APPROVED' },
+      });
+      throw error;
+    }
   },
 };
