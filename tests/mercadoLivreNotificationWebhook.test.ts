@@ -4,9 +4,7 @@ import request from 'supertest';
 jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
   prisma: {
     mercadoLivreWebhookEvent: {
-      findFirst: jest.fn(),
       create: jest.fn(),
-      update: jest.fn(),
     },
   },
 }));
@@ -33,7 +31,6 @@ describe('Mercado Livre notification webhook durability', () => {
   });
 
   it('returns 200 only after the event has been persisted', async () => {
-    db.mercadoLivreWebhookEvent.findFirst.mockResolvedValue(null);
     db.mercadoLivreWebhookEvent.create.mockResolvedValue({ id: 'event-1' });
 
     const response = await request(app).post('/webhooks').send(payload);
@@ -51,7 +48,7 @@ describe('Mercado Livre notification webhook durability', () => {
   });
 
   it('returns 503 when persistence fails so the provider can retry', async () => {
-    db.mercadoLivreWebhookEvent.findFirst.mockRejectedValue(new Error('database unavailable'));
+    db.mercadoLivreWebhookEvent.create.mockRejectedValue(new Error('database unavailable'));
 
     const response = await request(app).post('/webhooks').send(payload);
 
@@ -65,7 +62,7 @@ describe('Mercado Livre notification webhook durability', () => {
     const response = await request(app).post('/webhooks').send(payload);
 
     expect(response.status).toBe(200);
-    expect(db.mercadoLivreWebhookEvent.findFirst).not.toHaveBeenCalled();
+    expect(db.mercadoLivreWebhookEvent.create).toHaveBeenCalledTimes(1);
     expect(db.mercadoLivreWebhookEvent.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         topic: 'items',
@@ -90,7 +87,7 @@ describe('Mercado Livre notification webhook durability', () => {
 
     expect(missing.status).toBe(400);
     expect(mismatched.status).toBe(400);
-    expect(db.mercadoLivreWebhookEvent.findFirst).not.toHaveBeenCalled();
+    expect(db.mercadoLivreWebhookEvent.create).not.toHaveBeenCalled();
   });
 
   it('rejects resources outside the official Mercado Livre API host', async () => {
@@ -99,6 +96,6 @@ describe('Mercado Livre notification webhook durability', () => {
       .send({ ...payload, resource: 'https://example.com/items/MLB123456' });
 
     expect(response.status).toBe(400);
-    expect(db.mercadoLivreWebhookEvent.findFirst).not.toHaveBeenCalled();
+    expect(db.mercadoLivreWebhookEvent.create).not.toHaveBeenCalled();
   });
 });
