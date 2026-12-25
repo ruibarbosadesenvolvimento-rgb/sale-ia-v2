@@ -1,6 +1,8 @@
 ﻿// src/modules/mercadoLivre/workers/mercadoLivreWebhookWorker.ts
 import { prisma } from '../lib/prisma';
 import { mercadoLivreSyncService } from '../services/mercadoLivreSyncService';
+import { mercadoLivreOrderSyncService } from '../services/mercadoLivreOrderSyncService';
+import { shipmentService } from '../services/shipmentService';
 
 const DEFAULT_INTERVAL_MS = 60000;
 const BATCH_LIMIT = 20;
@@ -11,7 +13,28 @@ const BATCH_LIMIT = 20;
  * Topics fora desta lista NAO sao buscados nem marcados como processed,
  * permanecendo com processed=false ate que sejam implementados.
  */
-const SUPPORTED_TOPICS: string[] = ['items'];
+const SUPPORTED_TOPICS: string[] = ['items', 'orders_v2', 'shipments'];
+
+function extractResourceId(resource: string, collection: 'items' | 'orders' | 'shipments'): string {
+  try {
+    const url = new URL(resource);
+    if (url.protocol !== 'https:' || url.hostname !== 'api.mercadolibre.com' ||
+        url.port || url.username || url.password || url.search || url.hash) return '';
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== collection) return '';
+    const id = parts[1];
+    const valid = collection === 'items'
+      ? /^[A-Za-z0-9_-]{1,40}$/.test(id)
+      : /^[0-9]{1,30}$/.test(id);
+    return valid ? id : '';
+  } catch {
+    return '';
+  }
+}
+
+function isNotFound(error: any): boolean {
+  return Number(error?.response?.status) === 404 || Number(error?.status) === 404;
+}
 
 class MercadoLivreWebhookWorker {
   private timer: NodeJS.Timeout | null = null;
@@ -86,60 +109,60 @@ class MercadoLivreWebhookWorker {
     }
   }
 
+  private async markProcessed(eventId: string): Promise<void> {
+    await prisma.mercadoLivreWebhookEvent.update({
+      where: { id: eventId },
+      data: { processed: true, processedAt: new Date() }
+    });
+  }
+
   private async processEvent(event: { id: string; topic: string; resourceId: string; payload: string | null }): Promise<void> {
     const eventId = event.id;
     try {
-      // Defesa dupla: se por algum motivo um topic nao suportado chegar aqui,
-      // NAO marcar como processado e NAO tentar processar.
       if (!SUPPORTED_TOPICS.includes(event.topic)) {
-        console.log(`[MercadoLivreWebhookWorker] topic nao suportado (ignorado sem marcar processed): ${event.topic} — evento ${eventId}`);
+        console.log(`[MercadoLivreWebhookWorker] topic nao suportado: ${event.topic} — evento ${eventId}`);
         return;
       }
 
-      console.log(`[MercadoLivreWebhookWorker] processando evento: ${eventId}`);
-      console.log(`[MercadoLivreWebhookWorker] topic: ${event.topic}`);
-      console.log(`[MercadoLivreWebhookWorker] resource: ${event.resourceId}`);
-
-      if (event.topic === 'items') {
-        const mlItemId = String(event.resourceId || '').split('/').filter(Boolean).pop() || '';
-        if (!mlItemId) {
-          console.error(`[MercadoLivreWebhookWorker] resourceId invalido no evento ${eventId} — justificativa: marcado como processado para nao travar a fila`);
-          await prisma.mercadoLivreWebhookEvent.update({
-            where: { id: eventId },
-            data: { processed: true, processedAt: new Date() }
-          });
-          return;
-        }
-
-        const account = await this.resolveAccount(event);
-        if (!account) {
-          console.error(`[MercadoLivreWebhookWorker] nenhuma conta ativa para evento ${eventId} — mantendo pendente`);
-          return;
-        }
-
-        try {
-          const result = await mercadoLivreSyncService.syncSingleItem(account.id, mlItemId);
-          console.log(`[MercadoLivreWebhookWorker] item atualizado: ${mlItemId} (${result.action})`);
-        } catch (itemError: any) {
-          const status = itemError?.response?.status;
-          if (status === 404) {
-            console.error(`[MercadoLivreWebhookWorker] item ${mlItemId} nao existe mais no ML (404) — justificativa: marcado como processado`);
-            await prisma.mercadoLivreWebhookEvent.update({
-              where: { id: eventId },
-              data: { processed: true, processedAt: new Date() }
-            });
-            return;
-          }
-          throw itemError;
-        }
-
-        await prisma.mercadoLivreWebhookEvent.update({
-          where: { id: eventId },
-          data: { processed: true, processedAt: new Date() }
-        });
-        console.log(`[MercadoLivreWebhookWorker] evento processado: ${eventId}`);
+      const collection = event.topic === 'items' ? 'items' :
+        event.topic === 'orders_v2' ? 'orders' : 'shipments';
+      const resourceId = extractResourceId(event.resourceId, collection);
+      if (!resourceId) {
+        console.error(`[MercadoLivreWebhookWorker] resource inválido para ${event.topic} — evento ${eventId}; encerrando evento inválido`);
+        await this.markProcessed(eventId);
+        return;
       }
-      // Futuros topics: else if (event.topic === 'orders_v2') { ... }
+
+      const account = await this.resolveAccount(event);
+      if (!account) {
+        console.error(`[MercadoLivreWebhookWorker] conta ativa não encontrada para evento ${eventId}; mantendo pendente`);
+        return;
+      }
+
+      console.log(`[MercadoLivreWebhookWorker] processando ${event.topic} ${resourceId} para conta ${account.id}`);
+
+      try {
+        if (event.topic === 'items') {
+          const result = await mercadoLivreSyncService.syncSingleItem(account.id, resourceId);
+          console.log(`[MercadoLivreWebhookWorker] item ${resourceId}: ${result.action}`);
+        } else if (event.topic === 'orders_v2') {
+          const result = await mercadoLivreOrderSyncService.syncSingleOrder(account.id, resourceId);
+          console.log(`[MercadoLivreWebhookWorker] pedido ${resourceId}: ${result.action}`);
+        } else if (event.topic === 'shipments') {
+          await shipmentService.getShipment(account.id, resourceId);
+          console.log(`[MercadoLivreWebhookWorker] envio ${resourceId} sincronizado`);
+        }
+      } catch (resourceError: any) {
+        if (isNotFound(resourceError)) {
+          console.warn(`[MercadoLivreWebhookWorker] recurso ${resourceId} não existe mais (404); encerrando evento ${eventId}`);
+          await this.markProcessed(eventId);
+          return;
+        }
+        throw resourceError;
+      }
+
+      await this.markProcessed(eventId);
+      console.log(`[MercadoLivreWebhookWorker] evento processado: ${eventId}`);
     } catch (error: any) {
       console.error(`[MercadoLivreWebhookWorker] erro ao processar evento: ${eventId} — ${error.message}`);
     }

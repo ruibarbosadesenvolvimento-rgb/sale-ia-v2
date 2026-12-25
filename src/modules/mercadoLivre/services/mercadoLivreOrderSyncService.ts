@@ -144,6 +144,67 @@ export class MercadoLivreOrderSyncService {
     }
   }
 
+  /**
+   * Fetch and upsert one order from the official resource URL used by
+   * Mercado Livre's orders_v2 notifications.
+   */
+  async syncSingleOrder(accountId: string, orderId: string): Promise<{ action: 'created' | 'updated' }> {
+    const safeAccountId = typeof accountId === 'string' ? accountId.trim().slice(0, 100) : '';
+    const safeOrderId = typeof orderId === 'string' ? orderId.trim() : '';
+    if (!safeAccountId) throw new Error('ACCOUNT_ID_REQUIRED');
+    if (!/^\d{1,30}$/.test(safeOrderId)) throw new Error('INVALID_ORDER_ID');
+
+    const account = await prisma.mercadoLivreAccount.findUnique({ where: { id: safeAccountId } });
+    if (!account) throw new Error('ACCOUNT_NOT_FOUND');
+
+    const accessToken = await tokenService.getValidToken(safeAccountId);
+    const client = new MercadoLivreClient(accessToken, () => tokenService.getValidToken(safeAccountId));
+    const orderData = await client.get<any>(`/orders/${encodeURIComponent(safeOrderId)}`);
+
+    if (!orderData || typeof orderData !== 'object' || Array.isArray(orderData)) {
+      throw new Error('INVALID_ORDER_RESPONSE');
+    }
+    if (String(orderData.id ?? '') !== safeOrderId) throw new Error('ORDER_ID_MISMATCH');
+
+    const sellerId = String(orderData.seller?.id ?? '');
+    if (!/^\d{1,30}$/.test(sellerId) || sellerId !== String(account.mlUserId)) {
+      throw new Error('ORDER_SELLER_MISMATCH');
+    }
+
+    const rawAmount = Number(orderData.total_amount);
+    if (!Number.isFinite(rawAmount) || rawAmount < 0) throw new Error('ORDER_AMOUNT_INVALID');
+    const status = typeof orderData.status === 'string' ? orderData.status.trim().slice(0, 80) : '';
+    if (!status) throw new Error('ORDER_STATUS_INVALID');
+    const dateCreated = typeof orderData.date_created === 'string'
+      ? new Date(orderData.date_created)
+      : new Date(Number.NaN);
+    if (!Number.isFinite(dateCreated.getTime())) throw new Error('ORDER_DATE_INVALID');
+
+    const dbData = {
+      accountId: safeAccountId,
+      status,
+      totalAmount: rawAmount,
+      dateCreated,
+      lastSyncedAt: new Date(),
+    };
+
+    const existing = await prisma.mercadoLivreOrder.findUnique({ where: { mlOrderId: safeOrderId } });
+    if (existing) {
+      if (existing.accountId !== safeAccountId) throw new Error('ORDER_ACCOUNT_MISMATCH');
+      const { accountId: _accountId, ...accountScopedUpdate } = dbData;
+      await prisma.mercadoLivreOrder.update({
+        where: { mlOrderId: safeOrderId },
+        data: accountScopedUpdate,
+      });
+      return { action: 'updated' };
+    }
+
+    await prisma.mercadoLivreOrder.create({
+      data: { mlOrderId: safeOrderId, ...dbData },
+    });
+    return { action: 'created' };
+  }
+
   async listOrders(
     accountId: string,
     filters?: { status?: string; page?: number; limit?: number }

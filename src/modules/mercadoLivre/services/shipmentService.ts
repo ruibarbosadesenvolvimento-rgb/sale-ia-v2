@@ -41,28 +41,49 @@ export class ShipmentService {
     if (!safeAccountId) throw new Error('ACCOUNT_ID_REQUIRED');
     if (!safeShipmentId) throw new Error('SHIPMENT_ID_REQUIRED');
 
+    const account = await prisma.mercadoLivreAccount.findUnique({ where: { id: safeAccountId } });
+    if (!account) throw new Error('ACCOUNT_NOT_FOUND');
+
     const accessToken = await tokenService.getValidToken(safeAccountId);
     const client = new MercadoLivreClient(accessToken, () => tokenService.getValidToken(safeAccountId));
     const data = await client.getShipment<any>(safeShipmentId);
 
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('INVALID_SHIPMENT_RESPONSE');
+    if (!data || typeof data !== 'object' || Array.isArray(data) || safeId(data.id) !== safeShipmentId) {
+      throw new Error('INVALID_SHIPMENT_RESPONSE');
+    }
 
-    await prisma.mercadoLivreShipment.upsert({
+    const existing = await prisma.mercadoLivreShipment.findUnique({
       where: { mlShipmentId: safeShipmentId },
-      update: {
-        status: safeText(data.status, 80) || 'unknown',
-        trackingNumber: safeText(data.tracking_number, 120) || null
-      },
-      create: {
-        accountId: safeAccountId,
-        mlShipmentId: safeShipmentId,
-        mlOrderId: safeId(data.order_id),
-        status: safeText(data.status, 80) || 'unknown',
-        trackingNumber: safeText(data.tracking_number, 120) || null,
-        labelUrl: safeText(data.labels?.[0]?.url, 2048) || null,
-        dateFirstPrinted: safeDateOrNull(data.date_first_printed)
-      }
     });
+    if (existing && existing.accountId !== safeAccountId) {
+      throw new Error('SHIPMENT_ACCOUNT_MISMATCH');
+    }
+
+    const rawOrderId = safeId(data.order_id);
+    const dbData = {
+      status: safeText(data.status, 80) || 'unknown',
+      trackingNumber: safeText(data.tracking_number, 120) || null,
+      labelUrl: safeText(data.labels?.[0]?.url, 2048) || null,
+      dateFirstPrinted: safeDateOrNull(data.date_first_printed),
+      // The current Mercado Livre shipment response may omit order_id.
+      // Preserve a known association; otherwise store an explicit empty value.
+      mlOrderId: rawOrderId || existing?.mlOrderId || ''
+    };
+
+    if (existing) {
+      await prisma.mercadoLivreShipment.update({
+        where: { mlShipmentId: safeShipmentId },
+        data: dbData,
+      });
+    } else {
+      await prisma.mercadoLivreShipment.create({
+        data: {
+          accountId: safeAccountId,
+          mlShipmentId: safeShipmentId,
+          ...dbData,
+        },
+      });
+    }
 
     return data;
   }
@@ -165,7 +186,9 @@ export class ShipmentService {
 
           const existing = await prisma.mercadoLivreShipment.findUnique({ where: { mlShipmentId: shipmentId } });
           if (existing) {
-            await prisma.mercadoLivreShipment.update({ where: { mlShipmentId: shipmentId }, data: dbData });
+            if (existing.accountId !== safeAccountId) throw new Error('SHIPMENT_ACCOUNT_MISMATCH');
+            const { accountId: _accountId, ...accountScopedUpdate } = dbData;
+            await prisma.mercadoLivreShipment.update({ where: { mlShipmentId: shipmentId }, data: accountScopedUpdate });
             stats.updated++;
           } else {
             await prisma.mercadoLivreShipment.create({ data: { mlShipmentId: shipmentId, ...dbData } });
