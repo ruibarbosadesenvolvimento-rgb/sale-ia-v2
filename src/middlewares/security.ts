@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from 'express';
 
 const ADMIN_FAILURE_WINDOW_MS = 5 * 60 * 1000;
 const ADMIN_FAILURE_LIMIT = 20;
+const ADMIN_FAILURE_MAX_KEYS = 10000;
 const adminFailures = new Map<string, { count: number; resetAt: number }>();
 
 const RATE_LIMIT_MAX_KEYS = 10000;
@@ -13,6 +14,14 @@ function adminFailureAllowed(ip: string) {
   const safeIp = String(ip || 'unknown').slice(0, 128);
   const current = adminFailures.get(safeIp);
   if (!current || current.resetAt <= now) {
+    if (!current && adminFailures.size >= ADMIN_FAILURE_MAX_KEYS) {
+      for (const [key, bucket] of adminFailures) {
+        if (bucket.resetAt <= now) adminFailures.delete(key);
+      }
+      // Fail closed rather than allowing unbounded growth under distributed
+      // invalid-key traffic. Existing blocked identities remain protected.
+      if (adminFailures.size >= ADMIN_FAILURE_MAX_KEYS) return false;
+    }
     adminFailures.set(safeIp, { count: 1, resetAt: now + ADMIN_FAILURE_WINDOW_MS });
     return true;
   }
