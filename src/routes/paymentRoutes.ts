@@ -34,10 +34,11 @@ router.post("/webhook", paymentWebhookGuard, async (req: Request, res: Response)
       provider
     });
 
+    const { idempotent, ...paymentRecord } = payment as any;
     return res.status(200).json({
       success: true,
-      idempotent: (new Date().getTime() - new Date(payment.createdAt).getTime()) > 5000,
-      payment
+      idempotent: Boolean(idempotent),
+      payment: paymentRecord
     });
 
   } catch (error: any) {
