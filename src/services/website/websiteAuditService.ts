@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { safeHttpGet } from '../../utils/safeHttpGet';
 
 export type WebsiteAuditResult = {
   url: string;
@@ -29,19 +29,20 @@ export const websiteAuditService = {
     const started = Date.now();
     const issues: string[] = [];
     try {
-      const response = await axios.get(url, {
-        timeout: 10000,
-        maxRedirects: 5,
-        validateStatus: () => true,
+      const response = await safeHttpGet(url, {
+        timeoutMs: 10000,
+        maxBytes: 2 * 1024 * 1024,
+        responseType: 'text',
         headers: { 'User-Agent': 'SALE-IA-V2-Website-Audit/1.0' }
       });
       const html = String(response.data || '');
       const responseMs = Date.now() - started;
-      const https = /^https:/i.test(response.request?.res?.responseUrl || url);
+      const finalUrl = response.finalUrl || url;
+      const https = /^https:/i.test(finalUrl);
       const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, ' ').trim() || null;
       const hasViewport = /name=["']viewport["']/i.test(html);
       const hasDescription = /name=["']description["']/i.test(html);
-      const hasHttps = /^https:/i.test(url);
+      const hasHttps = /^https:/i.test(finalUrl);
       if (response.status >= 400) issues.push(`HTTP_${response.status}`);
       if (!hasHttps) issues.push('NO_HTTPS');
       if (!hasViewport) issues.push('NO_MOBILE_VIEWPORT');

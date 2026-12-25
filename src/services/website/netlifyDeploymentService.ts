@@ -2,6 +2,7 @@ import axios from 'axios';
 import path from 'path';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
+import { safeHttpGet } from '../../utils/safeHttpGet';
 
 const NETLIFY_API = 'https://api.netlify.com/api/v1';
 
@@ -288,12 +289,10 @@ async function localizeAssets(html: string, assets: any[]): Promise<{ html: stri
     seen.add(sourceUrl);
 
     try {
-      const response = await axios.get<ArrayBuffer>(sourceUrl, {
+      const response = await safeHttpGet<ArrayBuffer>(sourceUrl, {
         responseType: 'arraybuffer',
-        maxRedirects: 0,
-        timeout: 20000,
-        maxContentLength: 8 * 1024 * 1024,
-        maxBodyLength: 8 * 1024 * 1024,
+        timeoutMs: 20000,
+        maxBytes: 8 * 1024 * 1024,
         headers: { 'User-Agent': 'Sale-IA-RB-Factory/1.0' }
       });
       const contentType = String(response.headers['content-type'] || '').split(';')[0].toLowerCase();
