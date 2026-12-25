@@ -117,7 +117,7 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
   const autoGenerateEnabled = typeof req.body?.autoGenerateEnabled === 'boolean' ? req.body.autoGenerateEnabled : current.autoGenerateEnabled === true;
   const autoPublishEnabled = typeof req.body?.autoPublishEnabled === 'boolean' ? req.body.autoPublishEnabled : current.autoPublishEnabled === true;
   if (autoPublishEnabled && !autoGenerateEnabled) return res.status(400).json({ error: 'Ative a geração automática antes de ativar a publicação automática.' });
-  if (autoGenerateEnabled && !aiProviderManager.getAvailableProviders().some(provider => provider.available)) return res.status(409).json({ error: 'Configure ao menos um provedor de IA disponível (Gemini, Groq, Ollama, Qwen ou OpenAI) antes de ativar a geração automática.' });
+  if (autoGenerateEnabled && !aiProviderManager.getAvailableProviders().some(provider => provider.available && provider.enabled !== false)) return res.status(409).json({ error: 'Configure ao menos um provedor de IA disponível (Gemini, Groq, Ollama, Qwen ou OpenAI) antes de ativar a geração automática.' });
   if (autoPublishEnabled) {
     const platforms = ['INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'PINTEREST'];
     for (const platform of platforms) {
@@ -218,7 +218,8 @@ router.post('/workspaces/:workspaceId/generate-batch', async (req, res) => {
   if (!workspace) return res.status(404).json({ error: 'Projeto não encontrado.' });
   const topic = String(req.body?.topic || '').trim();
   if (topic.length < 3) return res.status(400).json({ error: 'Informe o tema/campanha.' });
-  const count = Math.min(30, Math.max(1, Number(req.body?.count) || 30));
+  const requestedCount = Number(req.body?.count);
+  const count = Number.isFinite(requestedCount) ? Math.min(30, Math.max(1, Math.floor(requestedCount))) : 6;
   const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, take: 100, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
   const brand = brands[0];
   if (!brand) return res.status(409).json({ error: 'SOCIAL_BRAND_REQUIRED', message: 'Cadastre uma marca ativa antes de gerar conteúdo.' });
@@ -227,7 +228,7 @@ router.post('/workspaces/:workspaceId/generate-batch', async (req, res) => {
     const platform = PLATFORMS[index % PLATFORMS.length];
     const product = brand.products.length ? brand.products[index % brand.products.length] : null;
     try {
-      const creative = await generateCreative({ brand, product, platform, angle: `${topic} variation ${index + 1}` });
+      const creative = await generateCreative({ brand, product, platform, angle: `${topic} variation ${index + 1}`, instructions: String(req.body?.instructions || '').trim().slice(0, 2000) });
       drafts.push({ platform, product, creative });
     } catch (error: any) {
       return res.status(['AI_PROVIDER_UNAVAILABLE', 'AI_PROVIDER_NOT_CONFIGURED'].includes(error?.message) ? 503 : 502)
