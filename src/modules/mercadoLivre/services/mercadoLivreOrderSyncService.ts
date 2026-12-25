@@ -173,14 +173,18 @@ export class MercadoLivreOrderSyncService {
 
     const rawAmount = Number(orderData.total_amount);
     if (!Number.isFinite(rawAmount) || rawAmount < 0) throw new Error('ORDER_AMOUNT_INVALID');
-    const status = typeof orderData.status === 'string'
-      ? orderData.status.trim().slice(0, 80) || 'unknown'
-      : 'unknown';
+    const status = typeof orderData.status === 'string' ? orderData.status.trim().slice(0, 80) : '';
+    if (!status) throw new Error('ORDER_STATUS_INVALID');
+    const dateCreated = typeof orderData.date_created === 'string'
+      ? new Date(orderData.date_created)
+      : new Date(Number.NaN);
+    if (!Number.isFinite(dateCreated.getTime())) throw new Error('ORDER_DATE_INVALID');
+
     const dbData = {
       accountId: safeAccountId,
       status,
       totalAmount: rawAmount,
-      dateCreated: safeDate(orderData.date_created),
+      dateCreated,
       lastSyncedAt: new Date(),
     };
 
