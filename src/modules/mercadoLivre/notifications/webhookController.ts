@@ -45,26 +45,16 @@ export const handleWebhook = async (req: Request, res: Response) => {
     userId = normalizeUserId(req.body?.user_id);
     const configuredAppId = (process.env.MERCADO_LIVRE_APP_ID || '').trim();
     const notificationAppId = String(req.body?.application_id ?? '').trim();
-    if (configuredAppId && notificationAppId && notificationAppId !== configuredAppId) {
+    if (configuredAppId && notificationAppId !== configuredAppId) {
       throw new Error('INVALID_WEBHOOK_APPLICATION');
     }
   } catch {
     return res.status(400).send('INVALID_WEBHOOK');
   }
 
-  res.status(200).send('OK');
-
   try {
-    const account = await prisma.mercadoLivreAccount.findFirst({
-      where: { mlUserId: userId, isActive: true },
-      select: { id: true }
-    });
-
-    if (!account) {
-      console.warn('[ML Webhook] Conta não encontrada para usuário do evento', { userId });
-      return;
-    }
-
+    // Persistir antes do ACK: se o banco estiver indisponível, responder 5xx
+    // para que o Mercado Livre possa reenviar a notificação.
     const payload = JSON.stringify({
       topic,
       resource: resourceId,
@@ -74,34 +64,24 @@ export const handleWebhook = async (req: Request, res: Response) => {
       attempts: req.body?.attempts,
     });
 
-    const existingEvent = await prisma.mercadoLivreWebhookEvent.findFirst({
-      where: { topic, resourceId },
-      orderBy: { createdAt: 'desc' }
+    // Cada entrega recebe seu próprio registro. O provedor pode notificar
+    // várias alterações do mesmo recurso; reutilizar uma linha processada (ou
+    // em processamento) cria uma condição de corrida e pode perder atualizações.
+    await prisma.mercadoLivreWebhookEvent.create({
+      data: {
+        topic,
+        resourceId,
+        payload,
+        processed: false,
+      }
     });
 
-    if (existingEvent?.processed) {
-      return;
-    }
-
-    if (existingEvent) {
-      await prisma.mercadoLivreWebhookEvent.update({
-        where: { id: existingEvent.id },
-        data: { processed: false, payload }
-      });
-    } else {
-      await prisma.mercadoLivreWebhookEvent.create({
-        data: {
-          topic,
-          resourceId,
-          payload,
-          processed: false,
-        }
-      });
-    }
+    return res.status(200).send('OK');
   } catch (error) {
     console.error('[ML Webhook] Falha ao registrar evento', {
       requestId: (req as any).requestId,
       code: error instanceof Error ? error.message : 'WEBHOOK_PERSISTENCE_FAILED'
     });
+    return res.status(503).send('WEBHOOK_PERSISTENCE_FAILED');
   }
 };
