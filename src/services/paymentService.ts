@@ -10,7 +10,11 @@ export interface ConfirmPaymentInput {
 }
 
 function samePayment(existing: any, input: ConfirmPaymentInput): boolean {
+  const expectedProvider = typeof input.provider === 'string' && input.provider.trim()
+    ? input.provider.trim().slice(0, 40)
+    : 'MANUAL';
   return existing.orderId === input.orderId &&
+    existing.provider === expectedProvider &&
     Math.abs(Number(existing.amount) - Number(input.amount)) <= 0.01;
 }
 
@@ -50,7 +54,7 @@ export class PaymentService {
       where: { transactionId },
     });
     if (existingPayment) {
-      if (!samePayment(existingPayment, { ...input, orderId, transactionId, amount })) {
+      if (!samePayment(existingPayment, { ...input, orderId, transactionId, amount, provider })) {
         throw new Error("TRANSACTION_ID_CONFLICT");
       }
       return { ...existingPayment, idempotent: true };
@@ -118,7 +122,7 @@ export class PaymentService {
         const racedPayment = await prisma.payment.findUnique({
           where: { transactionId },
         });
-        if (racedPayment && samePayment(racedPayment, { ...input, orderId, transactionId, amount })) {
+        if (racedPayment && samePayment(racedPayment, { ...input, orderId, transactionId, amount, provider })) {
           return { ...racedPayment, idempotent: true };
         }
         if (racedPayment) throw new Error("TRANSACTION_ID_CONFLICT");

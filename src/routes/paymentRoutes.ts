@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import { paymentService } from "../services/paymentService";
-import { timingSafeSecret } from "../middlewares/security";
+import { rateLimit, timingSafeSecret } from "../middlewares/security";
 
 const router = Router();
 
@@ -17,7 +17,7 @@ function paymentWebhookGuard(req: Request, res: Response, next: import("express"
  * O formato é propositalmente simples para permitir
  * integração posterior com o gateway escolhido.
  */
-router.post("/webhook", paymentWebhookGuard, async (req: Request, res: Response) => {
+router.post("/webhook", rateLimit({ name: "payment-webhook", windowMs: 60_000, limit: 500 }), paymentWebhookGuard, async (req: Request, res: Response) => {
   try {
 
     const body = req.body || {};
@@ -43,11 +43,15 @@ router.post("/webhook", paymentWebhookGuard, async (req: Request, res: Response)
 
   } catch (error: any) {
 
-    console.error("Erro no webhook de pagamento:", error);
+    const code = error instanceof Error ? error.message.slice(0, 80) : "PAYMENT_WEBHOOK_PROCESSING_FAILED";
+    console.error("[PAYMENT WEBHOOK] Processing failed", {
+      requestId: (req as any).requestId,
+      code,
+    });
 
     return res.status(400).json({
       success: false,
-      error: error?.message || "Erro ao processar pagamento."
+      error: code
     });
   }
 });

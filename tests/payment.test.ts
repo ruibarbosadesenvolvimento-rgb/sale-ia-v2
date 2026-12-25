@@ -91,6 +91,13 @@ describe('PaymentService -> Sale Flow (Checkpoint 09.10)', () => {
       amount: 70,
     })).rejects.toThrow('TRANSACTION_ID_CONFLICT');
 
+    await expect(paymentService.confirmPayment({
+      orderId: orderA.id,
+      transactionId: 'tx_cross_order_123',
+      amount: 75,
+      provider: 'OTHER_GATEWAY',
+    })).rejects.toThrow('TRANSACTION_ID_CONFLICT');
+
     expect(await prisma.payment.count({ where: { transactionId: 'tx_cross_order_123' } })).toBe(1);
     expect(await prisma.sale.count({ where: { leadId: leadA.id } })).toBe(1);
     expect(await prisma.sale.count({ where: { leadId: leadB.id } })).toBe(0);
