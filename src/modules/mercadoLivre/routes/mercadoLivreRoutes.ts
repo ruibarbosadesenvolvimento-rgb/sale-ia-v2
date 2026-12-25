@@ -42,6 +42,7 @@ import {
 } from '../controllers/dropshippingController';
 import { collectDropshippingTrends, getDropshippingTrendChanges, getDropshippingTrendsHistory } from '../controllers/dropshippingTrendsController';
 import { mercadoLivreAdminGuard } from '../middleware/adminGuard';
+import { rateLimit } from '../../../middlewares/security';
 
 const router = Router();
 
@@ -54,7 +55,7 @@ router.get('/auth/callback', authController.callback);
 router.post('/auth/disconnect/:accountId', mercadoLivreAdminGuard, authController.disconnect);
 
 // O webhook é público por definição: a validação do evento ocorre no controller.
-router.post('/webhooks', handleWebhook);
+router.post('/webhooks', rateLimit({ name: 'mercado-livre-webhook', windowMs: 60_000, limit: 1000 }), handleWebhook);
 
 // Tudo abaixo do OAuth/webhook exige autorização administrativa do SALE-IA.
 // O accountId continua sendo resolvido no backend; o cliente nunca é considerado

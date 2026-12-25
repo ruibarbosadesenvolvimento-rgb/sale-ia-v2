@@ -130,4 +130,20 @@ describe('Mercado Livre notification webhook durability', () => {
     expect(db.mercadoLivreWebhookEvent.create).not.toHaveBeenCalled();
   });
 
+  it('fails closed in production when the Mercado Livre application id is not configured', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    delete process.env.MERCADO_LIVRE_APP_ID;
+
+    try {
+      const response = await request(app).post('/webhooks').send(payload);
+      expect(response.status).toBe(503);
+      expect(response.text).toBe('WEBHOOK_NOT_CONFIGURED');
+      expect(db.mercadoLivreWebhookEvent.create).not.toHaveBeenCalled();
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
+  });
+
 });
