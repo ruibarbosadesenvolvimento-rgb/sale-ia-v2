@@ -17,7 +17,9 @@ function normalizeResource(resource: unknown) {
     const url = raw.startsWith('/')
       ? new URL(raw, 'https://api.mercadolibre.com')
       : new URL(raw);
-    const rawPath = raw.startsWith('/') ? raw.split(/[?#]/)[0] : new URL(raw).pathname;
+    const rawPath = raw.startsWith('/')
+      ? raw.split(/[?#]/)[0]
+      : raw.replace(/^https:\/\/api\.mercadolibre\.com/i, '').split(/[?#]/)[0];
     const rawSegments = rawPath.split('/').filter(Boolean);
     if (rawSegments.some(segment => segment === '.' || segment === '..' || segment.toLowerCase().includes('%2e'))) {
       throw new Error('INVALID_WEBHOOK_RESOURCE');
