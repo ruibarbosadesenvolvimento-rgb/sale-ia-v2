@@ -132,12 +132,41 @@
     output.textContent = 'Pesquisando empresas, identificando negócios sem site, pontuando oportunidades e gerando a primeira demo…';
 
     try {
+      const mode = $('pfMode') ? $('pfMode').value : 'FULL_PIPELINE';
       const payload = {
         city: $('pfCity').value.trim(),
+        region: $('pfCity').value.trim(),
         state: $('pfState').value.trim().toUpperCase(),
         segment: $('pfNiche').value.trim(),
+        subniche: $('pfSubniche') ? $('pfSubniche').value.trim() : '',
         maxResults: Number($('pfMax').value)
       };
+
+      if (mode === 'WEBSITE_CLIENTS' || mode === 'SEGMENT_CLIENTS') {
+        button.textContent = 'Buscando empresas…';
+        output.textContent = 'Consultando provedores configurados, enriquecendo empresas e evitando duplicatas…';
+        const hunterResponse = await apiFetch(API + '/hunter/research', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, mode })
+        });
+        const hunterData = await hunterResponse.json();
+        if (!hunterResponse.ok || !hunterData.success) {
+          throw new Error(hunterData.error || ('HTTP ' + hunterResponse.status));
+        }
+        const result = hunterData.data || {};
+        output.className = 'prospect-result show ok';
+        output.innerHTML = '<b>Pesquisa do Hunter concluída.</b><br>' +
+          'Empresas encontradas: ' + escapeHtml(result.totalFound ?? 0) + '<br>' +
+          'Oportunidades qualificadas: ' + escapeHtml(result.totalQualified ?? 0) + '<br>' +
+          'Novas empresas: ' + escapeHtml(result.totalCreated ?? 0) + '<br>' +
+          'Registros atualizados: ' + escapeHtml(result.totalUpdated ?? 0) + '<br>' +
+          'Duplicatas identificadas: ' + escapeHtml(result.totalDuplicates ?? 0) +
+          '<br><br>Os prospects foram salvos na base RB Factory para análise e próximas ações.';
+        toast('Hunter: pesquisa concluída');
+        await refreshAll();
+        return;
+      }
 
       const response = await apiFetch(API + '/rb-factory-sites/start', {
         method: 'POST',
