@@ -1,6 +1,7 @@
 import { prisma } from '../modules/mercadoLivre/lib/prisma';
 import { salesPlatformService } from './salesPlatformService';
 import { GoogleGenAI } from '@google/genai';
+import { websiteProspectorService } from './prospecting/websiteProspectorService';
 
 let initialized = false;
 
@@ -147,6 +148,50 @@ export const hunterService = {
   },
   async researchMarket(input:any) {
     await init();
+    const mode = String(input.mode || 'MARKET_OPPORTUNITY').trim().toUpperCase();
+
+    // Hunter Prospector: both client-acquisition modes use the existing,
+    // deduplicating business-prospecting pipeline and its configured providers.
+    if (mode === 'WEBSITE_CLIENTS' || mode === 'SEGMENT_CLIENTS') {
+      const niche = String(input.segment || input.niche || '').trim();
+      const region = String(input.region || '').trim();
+      const city = String(input.city || '').trim();
+      const state = String(input.state || '').trim();
+      if (!niche) throw new Error('HUNTER_SEGMENT_REQUIRED');
+      if (!region && !city) throw new Error('HUNTER_REGION_REQUIRED');
+      const requested = Number(input.maxResults ?? 50);
+      const maxResults = Number.isFinite(requested)
+        ? Math.max(1, Math.min(100, Math.floor(requested)))
+        : 50;
+      const result = await websiteProspectorService.searchProspects({
+        niche,
+        region: region || city,
+        city: city || undefined,
+        state: state || undefined,
+        country: 'BR',
+        subniche: String(input.subniche || '').trim() || undefined,
+        maxResults,
+      });
+      return {
+        mode,
+        searchId: result.searchId,
+        totalFound: result.totalFound,
+        totalQualified: result.totalQualified,
+        totalCreated: result.totalCreated ?? 0,
+        totalUpdated: result.totalUpdated ?? 0,
+        totalDuplicates: result.totalDuplicates ?? 0,
+        totalAudited: result.totalAudited ?? 0,
+        failedNiches: result.failedNiches ?? [],
+        provider: 'CONFIGURED_BUSINESS_PROSPECTING',
+        message: mode === 'WEBSITE_CLIENTS'
+          ? 'Pesquisa concluída; priorize empresas sem site ou com site que precisa de melhorias.'
+          : 'Pesquisa de empresas concluída para o segmento e região informados.',
+      };
+    }
+
+    if (mode !== 'MARKET_OPPORTUNITY') {
+      throw new Error('HUNTER_MODE_INVALID');
+    }
     const apiKey = process.env.GEMINI_API_KEY || '';
     if (!apiKey) throw new Error('GEMINI_API_KEY_NOT_CONFIGURED');
     const ai = new GoogleGenAI({ apiKey });
