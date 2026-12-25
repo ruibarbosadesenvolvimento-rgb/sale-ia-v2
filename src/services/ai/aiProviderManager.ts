@@ -22,6 +22,7 @@ export class AIProviderManager {
     for (const name of order) {
       const provider = this.providers.find(item => item.name === name);
       if (!provider) continue;
+      if (name === 'qwen' && String(process.env.QWEN_ENABLED || '').toLowerCase() !== 'true') continue;
       if (name !== order[0] && !allowFallback) break;
       if (!provider.isAvailable()) { if (name === order[0] && !allowFallback) return null; continue; }
       const retryCount = Math.min(2, Math.max(0, Number(process.env.AI_PROVIDER_RETRIES ?? 1) || 0));
