@@ -5,7 +5,7 @@ const mockPrisma: any = {
   socialPublishLog: { create: jest.fn() },
 };
 const mockAdapter: any = { platform: 'TIKTOK', integration: 'AVAILABLE', publish: jest.fn(), reconcile: jest.fn() };
-const mockGetSocialPublisher = jest.fn(() => mockAdapter);
+const mockGetSocialPublisher = jest.fn((..._args: any[]) => mockAdapter as any);
 
 jest.mock('@prisma/client', () => ({ PrismaClient: jest.fn(() => mockPrisma) }));
 jest.mock('../src/modules/social-media-factory/publisher.registry', () => ({
