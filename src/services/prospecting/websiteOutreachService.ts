@@ -97,45 +97,33 @@ export class WebsiteOutreachService {
       where: { id: prospectId },
     });
 
-    if (!prospect) {
-      throw new Error('PROSPECT_NOT_FOUND');
-    }
-
+    if (!prospect) throw new Error('PROSPECT_NOT_FOUND');
     if (!prospect.email) {
-      return {
-        success: false,
-        status: 'NO_EMAIL',
-        message: 'Prospect nao possui e-mail cadastrado',
-      };
+      return { success: false, status: 'NO_EMAIL', message: 'Prospect nao possui e-mail cadastrado' };
     }
 
     const outreach = await prisma.websiteOutreach.findFirst({
-      where: { prospectId, channel: 'EMAIL', status: 'READY' },
+      where: { prospectId, channel: 'EMAIL' },
       orderBy: { createdAt: 'desc' },
     });
 
     if (!outreach) {
-      return {
-        success: false,
-        status: 'NOT_READY',
-        message: 'Prepare o outreach antes de enviar',
-      };
+      return { success: false, status: 'NOT_READY', message: 'Prepare o outreach antes de enviar' };
     }
-
     if (outreach.status === 'SENT') {
-      return {
-        success: false,
-        status: 'ALREADY_SENT',
-        message: 'E-mail ja enviado anteriormente (idempotente)',
-      };
+      return { success: false, status: 'ALREADY_SENT', message: 'E-mail ja enviado anteriormente (idempotente)' };
+    }
+    if (outreach.status === 'SENDING') {
+      return { success: false, status: 'SENDING', message: 'Envio ja esta em andamento; nao repita a chamada' };
+    }
+    if (outreach.status !== 'READY') {
+      return { success: false, status: 'NOT_READY', message: 'O outreach nao esta pronto para envio' };
     }
 
     const emailStatus = emailManager.getStatus();
     const activeProvider = emailManager.getActiveProvider();
-
     if (!activeProvider) {
       await this.logEvent(outreach.id, 'OUTREACH_FAILED', 'Email provider nao configurado');
-      
       return {
         success: false,
         status: 'EMAIL_NOT_CONFIGURED',
@@ -144,55 +132,63 @@ export class WebsiteOutreachService {
       };
     }
 
-    const result = await emailManager.send({
-      to: prospect.email,
-      subject: outreach.subject || '',
-      body: outreach.body || '',
+    // Claim before contacting the provider. Concurrent requests can no longer
+    // send the same READY message twice.
+    const claim = await prisma.websiteOutreach.updateMany({
+      where: { id: outreach.id, status: 'READY' },
+      data: { status: 'SENDING' },
     });
+    if (claim.count !== 1) {
+      const latest = await prisma.websiteOutreach.findUnique({ where: { id: outreach.id } });
+      const status = latest?.status === 'SENT' ? 'ALREADY_SENT' :
+        latest?.status === 'SENDING' ? 'SENDING' : 'NOT_READY';
+      return { success: false, status, message: 'O outreach mudou de estado; nenhuma segunda tentativa foi iniciada' };
+    }
 
-    if (result.success) {
+    try {
+      const result = await emailManager.send({
+        to: prospect.email,
+        subject: outreach.subject || '',
+        body: outreach.body || '',
+      });
+
+      if (result.success) {
+        await prisma.websiteOutreach.update({
+          where: { id: outreach.id },
+          data: {
+            status: 'SENT',
+            messageId: result.messageId,
+            provider: activeProvider.name,
+            sentAt: new Date(),
+          },
+        });
+        await prisma.websiteProspect.update({
+          where: { id: prospectId },
+          data: {
+            emailStatus: 'SENT',
+            contactedAt: new Date(),
+            lastContactAt: new Date(),
+          },
+        });
+        await this.logEvent(outreach.id, 'OUTREACH_SENT', `E-mail enviado via ${activeProvider.name}`);
+        return { success: true, status: 'SENT', messageId: result.messageId };
+      }
+
       await prisma.websiteOutreach.update({
         where: { id: outreach.id },
-        data: {
-          status: 'SENT',
-          messageId: result.messageId,
-          provider: activeProvider.name,
-          sentAt: new Date(),
-        },
+        data: { status: 'FAILED', error: 'OUTREACH_PROVIDER_REJECTED' },
       });
-
-      await prisma.websiteProspect.update({
-        where: { id: prospectId },
-        data: {
-          emailStatus: 'SENT',
-          contactedAt: new Date(),
-          lastContactAt: new Date(),
-        },
-      });
-
-      await this.logEvent(outreach.id, 'OUTREACH_SENT', `E-mail enviado via ${activeProvider.name}`);
-
-      return {
-        success: true,
-        status: 'SENT',
-        messageId: result.messageId,
-      };
-    } else {
+      await this.logEvent(outreach.id, 'OUTREACH_FAILED', 'O provedor recusou o envio');
+      return { success: false, status: 'FAILED', error: 'OUTREACH_PROVIDER_REJECTED' };
+    } catch {
+      // Keep the record out of READY after an uncertain provider response.
+      // This avoids duplicate mail; reconciliation must precede a manual retry.
       await prisma.websiteOutreach.update({
         where: { id: outreach.id },
-        data: {
-          status: 'FAILED',
-          error: result.error,
-        },
+        data: { status: 'FAILED', error: 'OUTREACH_PROVIDER_ERROR' },
       });
-
-      await this.logEvent(outreach.id, 'OUTREACH_FAILED', `Erro: ${result.error}`);
-
-      return {
-        success: false,
-        status: 'FAILED',
-        error: result.error,
-      };
+      await this.logEvent(outreach.id, 'OUTREACH_FAILED', 'Falha no provedor; verificar entrega antes de nova tentativa');
+      return { success: false, status: 'FAILED', error: 'OUTREACH_PROVIDER_ERROR' };
     }
   }
 
