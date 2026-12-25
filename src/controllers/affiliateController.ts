@@ -1,10 +1,9 @@
 import { Request, Response } from 'express';
 import { affiliateService } from '../services/affiliateService';
-import { timingSafeSecret } from '../middlewares/security';
+import { adminSecretMatches } from '../middlewares/security';
 
 function adminGuard(req: Request, res: Response) {
-  const expected = process.env.AFFILIATE_ADMIN_KEY || process.env.SALE_IA_ADMIN_KEY;
-  if (!timingSafeSecret(expected, req.header('x-affiliate-admin-key'))) {
+  if (!adminSecretMatches(req)) {
     res.status(401).json({ success: false, error: 'ADMIN_UNAUTHORIZED', requestId: (req as any).requestId });
     return false;
   }
