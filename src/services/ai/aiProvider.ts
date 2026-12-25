@@ -1,7 +1,16 @@
-﻿export type AIProviderName =
+export type AIProviderName =
   | 'gemini'
+  | 'groq'
+  | 'ollama'
   | 'qwen'
   | 'openai';
+
+export interface AIGenerationResult {
+  text: string;
+  provider: AIProviderName;
+  model: string;
+  fallback: boolean;
+}
 
 export interface AIRequest {
   prompt: string;
@@ -14,4 +23,5 @@ export interface AIProvider {
   readonly name: AIProviderName;
   isAvailable(): boolean;
   generate(request: AIRequest): Promise<string | null>;
+  modelName?(): string;
 }

@@ -94,3 +94,13 @@ Correções adicionais da portabilidade:
 - O renderer de vídeo usa caminhos da raiz do projeto, exige `PUBLIC_BASE_URL` HTTPS e persiste a URL pública em JSON.
 - O renderer não substitui o estado editorial do post por `READY`, mantendo o fluxo de publicação.
 - O scheduler continua opt-in e desativado por padrão.
+
+
+
+
+### Multi-brand and provider update (2026-12-23)
+
+- Shared AI manager supports Gemini, Groq, local Ollama and existing OpenAI. Qwen is opt-in and disabled by default. Social content stores provider/model/fallback provenance.
+- Additive brand profile fields include visual identity, audience, region, tone, timezone and schedule. Products accept up to 30 HTTP(S) image URLs, optional price, audience and campaign label. Facts and verified claims remain the source of commercial assertions.
+- Initial seed covers Frei Canecas Personalizadas, Plenus Plastic and Praticos Produtos de Limpeza. Frei contains only the product names supplied by the owner; no claims, photos or prices were invented. Seed was not run.
+- Migration `20261223120000_social_brand_profiles` was created and not applied. No network was homologated.

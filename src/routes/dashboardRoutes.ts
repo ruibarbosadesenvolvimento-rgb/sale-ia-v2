@@ -9,10 +9,21 @@ import { opportunitySalesBridgeService } from '../services/opportunitySalesBridg
 import { rbFactorySalesService } from '../services/rbFactorySalesService';
 import { prisma } from '../modules/mercadoLivre/lib/prisma';
 import { adminAuthorization } from '../middlewares/security';
+import { projectProgressService } from '../services/projectProgressService';
 
 const router = Router();
 
 router.get('/auth/check', adminAuthorization, (_req, res) => res.json({ success: true, authenticated: true }));
+
+router.get('/progress', adminAuthorization, async (_req, res) => {
+  const progress = await projectProgressService.snapshot(true);
+  return res.json({ success: true, data: progress });
+});
+
+router.get('/progress/history', adminAuthorization, async (req, res) => {
+  const parsed = Number(req.query.limit || 50);
+  return res.json({ success: true, data: await projectProgressService.history(Number.isFinite(parsed) ? parsed : 50) });
+});
 
 router.get('/mercadolivre', adminAuthorization, getMercadoLivreDashboard);
 

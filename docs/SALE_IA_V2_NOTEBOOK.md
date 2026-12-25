@@ -964,3 +964,282 @@ Usar **Render Free para o backend Node.js + Neon Free para PostgreSQL**, ambos c
 - Neon — limites do plano Free: https://neon.com/docs/introduction/pro-plan
 - Northflank — preço Sandbox e divergência sobre cartão: https://northflank.com/pricing e https://northflank.com/docs/v1/application/billing/pricing-on-northflank
 - Koyeb — exigência de cartão: https://www.koyeb.com/docs/faqs/pricing
+
+<!-- RELATORIO-GERAL-SALE-IA-V2-2026-12-18 -->
+
+# Relatorio geral e plano de conclusao — SALE-IA V2
+**Atualizacao: 18/12/2026**
+
+## 1. Objetivo central
+
+Concluir e estabilizar o SALE-IA V2 como uma plataforma integrada de automacao comercial, preservando os modulos existentes e validando cada fluxo com integracoes reais.
+
+A conclusao de um modulo depende de funcionamento comprovado, nao apenas de codigo criado, tela implementada ou tarefa marcada como concluida.
+
+## 2. Escopo de modulos
+
+Manter e preservar:
+- RB Factory Sites.
+- Afiliados IA, incluindo os fluxos existentes de Qwen.
+- Mercado Livre e Dropshipping.
+- Social Media Factory IA.
+- Blog Factory.
+- Factory Ebooks IA.
+- Frei Canecas / Poços Brindes.
+- Core, autenticacao, banco de dados, filas, pagamentos e infraestrutura.
+
+**Fora do escopo:** Bar da XV. Nao incluir em auditorias, planejamento ou alteracoes do SALE-IA V2.
+
+Nao reconstruir modulos funcionais sem necessidade comprovada. Priorizar correcoes e integracoes incrementais.
+
+## 3. Estado de integracao no GitHub — referencia historica
+
+Os itens abaixo representam o estado registrado na ultima verificacao documentada. Consultar novamente o GitHub antes de qualquer merge ou decisao.
+
+- PR #97: fluxo RB Factory Sites integrado, conforme registro anterior.
+- PR #101: implementacao de Cloudflare Tunnel para hospedagem no notebook. Branch registrada: `feat/rb-factory-cloudflare-notebook-host`. Commit consultado: `28ddf9de1423a8456fdc35c8e6d6c7c64facd887`. Workflows de CI consultados estavam aprovados nesse commit. A PR ainda estava aberta na ultima verificacao.
+- PR #100: versao anterior da implementacao de tunel; comparar com #101 antes de integrar.
+- PR #99: correcao de checkout PIX atomico; verificar estado e diferencas antes de integrar.
+- PR #94: geracao de PIX; estava aberta e marcada como nao mergeable na ultima verificacao. Comparar com #99 antes de qualquer decisao.
+
+Nao presumir que PR aberta, CI aprovado ou codigo presente significa funcionalidade em producao.
+
+## 4. RB Factory Sites — prioridade de producao
+
+A estrategia registrada e utilizar o notebook ligado 24 horas como servidor, Node.js como backend, SQLite local como banco inicial, Cloudflare Tunnel para acesso externo e Netlify para publicar os sites gerados.
+
+Fluxo obrigatorio de conclusao:
+1. Receber cidade e segmento.
+2. Prospectar empresas automaticamente.
+3. Identificar empresas sem website adequado.
+4. Calcular score da oportunidade.
+5. Gerar demonstracao de site com IA.
+6. Executar controle de qualidade.
+7. Manter demonstracao pendente de aprovacao humana.
+8. Gerar proposta somente apos aprovacao e validacao dos criterios comerciais.
+9. Publicar demonstracao via API da Netlify.
+10. Registrar lead e projeto no banco.
+11. Confirmar que a URL publica abre e apresenta o site corretamente.
+
+### Infraestrutura e dominio
+
+- Notebook: equipamento previsto para permanecer ligado 24 horas.
+- Backend: Node.js, porta local 3000.
+- Banco inicial: SQLite local.
+- Exposicao externa: Cloudflare Named Tunnel.
+- Publicacao dos sites gerados: Netlify.
+- Dominio em avaliacao: `freicanecaspersonalizadas.com.br`.
+- Subdominio pretendido: `rb-sites.freicanecaspersonalizadas.com.br`.
+
+A PR #101 contem a implementacao do launcher de tunel registrada anteriormente. O launcher depende de `CLOUDFLARE_TUNNEL_TOKEN`, executa o build, verifica `dist/src/server.js` e inicia o servidor local e o tunel.
+
+**Pendencias que precisam de verificacao real:**
+- Confirmar integracao da PR escolhida.
+- Configurar e validar o Named Tunnel.
+- Configurar DNS do subdominio.
+- Configurar Cloudflare Access.
+- Preservar os registros DNS da Nuvemshop e do e-mail.
+- Validar acesso externo ao backend.
+- Validar publicacao real pela Netlify.
+- Abrir a URL publica e conferir o conteudo.
+
+Nao trocar nameservers nem alterar DNS raiz ou `www` sem inventariar e preservar todos os registros atuais, inclusive MX, SPF, DKIM e DMARC. A loja Nuvemshop deve continuar funcionando.
+
+Nao considerar Quick Tunnel uma solucao definitiva de producao.
+
+## 5. Centralizacao da conta Google
+
+Objetivo: facilitar o controle administrativo das integracoes Google usando uma conta administrativa dedicada e um projeto central no Google Cloud.
+
+Nome sugerido do projeto: `SALE-IA-V2-CORE`.
+
+Organizacao recomendada:
+- APIs habilitadas conforme necessidade de cada modulo.
+- Credenciais separadas por integracao e ambiente.
+- OAuth2 para servicos que exigem autorizacao de usuario.
+- Restricoes de API e de origem nas chaves quando suportadas.
+- Controle de consumo e faturamento.
+- Autenticacao em duas etapas.
+- Segredos somente em variaveis de ambiente ou cofre apropriado.
+
+Nao reutilizar uma unica API key para todos os servicos. Nunca inserir tokens, secrets ou arquivos `.env` no GitHub.
+
+Pontos especificos:
+- Google Places: verificar projeto, API habilitada, chave e requisito de billing.
+- YouTube: configurar OAuth2 e permissoes necessarias.
+- Google Business Profile: verificar elegibilidade e aprovacao de acesso.
+- Outros servicos Google: habilitar somente quando o modulo realmente precisar.
+
+A centralizacao da conta Google nao substitui contas e autorizacoes de provedores externos, como GitHub, Netlify, Cloudflare, Meta, TikTok, Pinterest, Mercado Livre, Hotmart, Qwen, OpenAI e Evolution API.
+
+## 6. Pendencias por modulo
+
+### Afiliados IA
+Preservar o modulo atual e seus fluxos Qwen. Validar cadastro, portal, rastreamento, atribuicao de vendas, comissoes, saques, webhooks e conciliacao com eventos reais dos parceiros.
+
+### Mercado Livre e Dropshipping
+Validar fornecedores, catalogo, custo total, frete, margem, demanda, integracoes externas, anuncios e vendas reais. Confirmar funcionamento dos agendamentos e alertas. Nao habilitar automacoes de compra ou publicacao sem controles adequados.
+
+### Social Media Factory IA
+Validar autorizacoes reais, aplicativos de desenvolvedor, OAuth, callbacks HTTPS, tokens, calendario, agendamento, logs e publicacao real nas redes previstas: Instagram, Facebook, TikTok, YouTube, Google Business Profile e Pinterest. Testar limites e frequencia de publicacao por rede.
+
+### Blog Factory
+Validar feeds, geracao de artigos, revisao, integracao WordPress, credenciais, publicacao e agendamento. Confirmar funcionamento com credenciais reais, sem expor senhas.
+
+### Factory Ebooks IA
+Validar fluxo completo de geracao, revisao, capa, exportacao, entrega e comercializacao. Nao considerar integracao de publicacao na Amazon KDP implementada sem teste e evidencia especificos.
+
+### Frei Canecas / Poços Brindes
+Validar catalogo, clientes, orcamentos, pedidos, pagamentos, estoque e vendas. Distinguir operacao comercial externa de funcionalidades efetivamente integradas ao SALE-IA V2.
+
+### Core e infraestrutura
+Validar autenticacao, permissoes, banco, Redis, filas BullMQ, scheduler, Guardian, logs, recuperacao de falhas, backup e reinicio automatico. Revisar a versao do Redis e a configuracao de producao.
+
+### Pagamentos e comunicacao
+Comparar PRs #94 e #99 antes de integrar. Validar gateway PIX, webhooks, idempotencia e conciliacao. Testar Evolution API e SMTP com credenciais reais e callbacks seguros.
+
+## 7. Seguranca e operacao
+
+- Nao versionar `.env`, tokens, senhas, bancos locais ou dumps.
+- Manter backups verificaveis do SQLite.
+- Proteger endpoints administrativos.
+- Usar HTTPS e controle de acesso externo.
+- Registrar logs sem expor segredos ou dados sensiveis.
+- Validar reinicio do servidor e recuperacao de filas.
+- Monitorar consumo de APIs e limites dos provedores.
+- Preservar dados e modulos existentes durante migracoes.
+
+## 8. Ordem recomendada de execucao
+
+1. Confirmar estado atual das branches e PRs no GitHub.
+2. Comparar PRs relacionadas e integrar somente a implementacao correta.
+3. Concluir Cloudflare Tunnel, DNS do subdominio e Cloudflare Access sem interromper a Nuvemshop.
+4. Validar backend externo e banco persistente.
+5. Executar o fluxo completo do RB Factory Sites e publicar uma demonstracao real.
+6. Centralizar e validar as credenciais Google necessarias.
+7. Validar pagamentos e webhooks.
+8. Validar integracoes reais de Afiliados, Social Media, Blog, Ebooks e Mercado Livre.
+9. Executar testes integrados, backups e verificacoes de recuperacao.
+
+## 9. Criterio de conclusao
+
+Um modulo somente pode ser declarado concluido quando:
+- O fluxo funcional estiver implementado.
+- As credenciais e autorizacoes necessarias estiverem configuradas.
+- Os testes automatizados relevantes passarem.
+- O teste integrado com servicos reais for aprovado quando aplicavel.
+- Os dados persistirem corretamente.
+- Erros e logs forem tratados.
+- A evidencia de funcionamento estiver registrada neste notebook.
+
+Para RB Factory Sites, a evidencia final obrigatoria e uma URL publica funcional que abra a demonstracao gerada.
+
+Nao atribuir percentual global de conclusao sem uma verificacao objetiva de cada modulo. Diferenciar claramente: implementado, integrado, testado e operando em producao.
+
+## 10. Regra de manutencao deste notebook
+
+Atualizar este documento sempre que houver merge, alteracao de infraestrutura, nova credencial configurada, teste real aprovado ou mudanca de status de modulo.
+
+Registrar data, branch, commit, resultado do teste e pendencias. Nao marcar como concluido algo que ainda dependa de autorizacao, configuracao externa ou teste real.
+
+## Execucao local de desenvolvimento — RB Factory Sites (2026-12-20)
+
+### Trabalho realizado nesta branch
+- [x] Backend aceita `HOST` e `PORT` explícitos; o padrão continua escutando em `0.0.0.0` para preservar o comportamento atual.
+- [x] Adicionado `scripts/start-rb-factory-tunnel.ps1`: faz build (salvo `-SkipBuild`), inicia o backend somente em `127.0.0.1`, lê o token do ambiente ou `.env` local e o passa ao processo filho via `TUNNEL_TOKEN` (sem colocá-lo nos argumentos da linha de comando), verifica `/api/health`, inicia `cloudflared` e encerra os processos filhos ao sair.
+- [x] `.env.example` documenta `HOST` e o nome `CLOUDFLARE_TUNNEL_TOKEN`; nenhum valor de credencial foi adicionado.
+- [x] Criado backup pré-alteração em `_local-backups/rb-factory-prod-20261220/` para `src/server.ts`, `.env.example` e este notebook.
+- [ ] Ainda não foi iniciado servidor, túnel, publicação ou qualquer chamada externa. Isso depende de configuração privada e do proprietário.
+
+### Verificacoes locais observadas
+- [x] `npm run test:rb-factory-sites -- --coverage=false`: aprovado, 3 suites e 21 testes.
+- [x] `npm run typecheck`: aprovado.
+- [x] `npm run build`: aprovado.
+- [x] Parser PowerShell do `scripts/start-rb-factory-tunnel.ps1`: sintaxe aprovada.
+- [ ] `npm run check:encoding`: falhou por arquivos historicos invalidos em UTF-8, principalmente relatorios e backups; nenhum deles foi alterado. O scanner nao listou os arquivos alterados nesta tarefa.
+- [ ] O script nao foi executado operacionalmente porque isso iniciaria um backend e uma conexao externa Cloudflare; nenhum deploy ou publicacao real foi feito.
+
+### Bloqueios de producao ainda abertos
+- Configurar `CLOUDFLARE_TUNNEL_TOKEN` somente no ambiente local protegido e instalar `cloudflared`.
+- Confirmar hostname publico, rota do Named Tunnel, DNS e Cloudflare Access no painel; isso nao e configuravel nem verificavel apenas pelo repositorio.
+- Configurar e validar `SALE_IA_ADMIN_KEY`, Google Places, provedor de IA e Netlify no ambiente de operacao.
+- Executar health check local e smoke test externo supervisionado, seguido de prospeccao, aprovacao humana e publicacao real de uma demo.
+- Manter a estrategia de backend em notebook/SQLite indicada acima ate uma decisao explicita de infraestrutura. Nao migrar para Render Free/PostgreSQL nem criar servico pago como parte desta alteracao.
+
+## Auto Post Engine multiempresa — 2026-12-20
+
+### Implementação nesta branch
+- Branch: `feat/auto-post-engine`. Nenhum push, merge, deploy, post real ou seed em banco foi executado.
+- Backup pré-alteração dos arquivos editáveis existentes: `_local-backups/auto-post-engine-pre-20261220/`.
+- Prisma: modelos `SocialBrand`, `SocialProduct`, `SocialPostJob` e `SocialPostMetric`, relacionamentos e migration aditiva `prisma/migrations/20261220110000_social_auto_post_engine/migration.sql`. A migration não foi aplicada ao banco local.
+- Engine: geração baseada no `aiProviderManager` existente e em fatos com fonte; seleção de ângulo; otimizador baseado em métricas observadas; aprovação com snapshot/hash; idempotência no banco e BullMQ; lock transacional; retries limitados; falhas permanentes e reconciliação de entrega incerta.
+- Publicação: job exige `socialAccountId`; registry integra os adaptadores existentes Facebook, Instagram, TikTok, YouTube, Google Business e Pinterest. LinkedIn e WhatsApp retornam `INTEGRATION_REQUIRED`. Marca inicial Práticos Produtos de Limpeza está configurada com `products: []`, sem fatos/benefícios presumidos.
+- Operação: rotas protegidas pelo middleware administrativo existente; flags do engine, scheduler e worker começam desligadas; worker independente por `npm run worker:social-posting`; runbook em `docs/SOCIAL_AUTO_POST_ENGINE_RUNBOOK.md`.
+- O catálogo `Product` existente é preservado e pode ser relacionado opcionalmente a `SocialProduct`. O seed `npm run social:seed-praticos` não foi executado.
+
+### Validação executada
+- `npm run typecheck`: aprovado (Prisma Client gerado e `tsc --noEmit` sem erros).
+- `npm run build`: aprovado (exit code 0).
+- `npx prisma validate`: aprovado.
+- SQL da migration executado em SQLite em memória com as tabelas-base referenciadas: aprovado; nenhum banco persistente foi alterado.
+- Jest específico: 5 suites, 22 testes aprovados (`socialPostingEngine`, `socialPostingRegistry`, `socialPostingScheduler`, `socialPostingMetricsOptimizer`, `socialMediaFactoryRoutes`). Jest foi executado com `--forceExit` por handles abertos pelo app existente nos testes de rotas.
+- `npx jest tests/socialMediaFactoryService.test.ts --runInBand --forceExit --coverage=false`: aprovado, 1 suite e 3 testes de recuperação de publicação legada.
+- `git diff --check`: aprovado; Git apenas avisou normalização LF/CRLF do notebook.
+- Não foi validado envio real, OAuth real, chamadas de API externas, migration aplicada ou persistência em ambiente de produção.
+
+### Configuração e ativação gradual
+- Manter `SOCIAL_POSTING_ENGINE_ENABLED=false`, `SOCIAL_POSTING_SCHEDULER_ENABLED=false` e `SOCIAL_POSTING_WORKER_ENABLED=false` até configurar banco persistente, Redis/BullMQ, OAuth por conta e provedor de IA.
+- Configurações previstas: `REDIS_URL`, `SOCIAL_POSTING_ENGINE_ENABLED`, `SOCIAL_POSTING_SCHEDULER_ENABLED`, `SOCIAL_POSTING_WORKER_ENABLED`, `SOCIAL_POSTING_WORKER_CONCURRENCY`, além das variáveis OAuth/IA existentes da Social Media Factory. Nenhum valor secreto foi incluído.
+- Aplicar migration somente após backup verificado e revisão do plano no ambiente alvo; iniciar primeiro com uma conta autorizada e aprovação humana, então habilitar scheduler/worker gradualmente conforme o runbook.
+- Bloqueios externos: credenciais OAuth e aprovações de plataforma, Redis disponível, banco de produção persistente, autorização/configuração das contas e validação supervisionada de publicação e reconciliação. LinkedIn/WhatsApp não publicam até existir integração real.
+
+
+## Execu??o aut?noma de conclus?o ? 2026-12-20
+
+- Invent?rio por m?dulo e percentuais t?cnico/operacional: `docs/SALE_IA_V2_MODULE_STATUS.md`. Percentuais s?o estimativas por evid?ncia de c?digo/testes, n?o equivalem a homologa??o.
+- Afiliados IA: copywriter n?o apresenta prova social, prazos, garantias ou benef?cios n?o documentados; quantidade de copies validada. Hotmart: `externalEventKey` ?nica, opera??o transacional e reentrega/refund idempotentes. Migration aditiva `20261220120000_affiliate_webhook_idempotency` criada e n?o aplicada.
+- Mercado Livre: sync retorna conflito quando o mesmo pedido externo aparece associado a outra conta; n?o troca `accountId`.
+- Factory Ebooks: metadata HTML escapa entrada e descreve apenas atributos fornecidos; idade n?o informada fica expl?cita. Refer?ncias de nicho/pre?o n?o s?o dados ao vivo; t?tulos s?o rascunhos sem contagens fabricadas.
+- RB Factory Sites: mantidas as altera??es locais preexistentes (`.env.example`, `src/server.ts`, script de t?nel e se??o anterior). Teste RB: 3 suites/21 testes aprovados; parser PowerShell aprovado. N?o iniciamos t?nel nem publicamos site.
+- Testes espec?ficos desta rodada: afiliados 4 suites/19 testes; pedido Mercado Livre 1 suite/2 testes; Ebook metadata/expert 1 suite/4 testes. Uma execu??o total anterior ao ?ltimo teste Ebook passou 52 suites/241 testes; o resultado final da execu??o completa mais recente ser? registrado na entrega desta rodada.
+- Credenciais continuam omitidas. Redis, Cloudflare, WordPress/feeds, Qwen/OpenAI, Mercado Livre OAuth, plataformas afiliadas, Canva, KDP e provedores de pagamento/publi-social precisam de configura??o e/ou homologa??o para opera??o real.
+- Nenhuma migration foi aplicada a banco persistente; sem pagamentos, compras, mensagens, publica??es externas, push, merge ou deploy.
+
+## Dashboard central, acesso administrativo e progresso ? 2026-12-22
+
+- Central existente em `http://127.0.0.1:3000/dashboard`, servida por `public/dashboard/index.html`; `PORT` lido pelo servidor, padr?o do projeto 3000. N?o foi criado painel paralelo.
+- Autoriza??o da API central: `src/middlewares/security.ts`, cabe?alho `x-sale-ia-admin-key`, compara em tempo constante usando `SALE_IA_ADMIN_KEY` e fallback `AFFILIATE_ADMIN_KEY`. N?o h? usu?rio/senha administrativa cadastrados no Prisma. A chave local est? configurada como texto de ambiente no `.env`; seu valor foi deliberadamente omitido. O dashboard pede a chave, valida `/dashboard/auth/check` e a conserva em `sessionStorage`. Nenhuma redefini??o foi necess?ria.
+- Atalho `SALE-IA V2 - DASHBOARD CENTRAL.lnk` criado na ?rea de Trabalho, com `public/favicon.ico`, executando `scripts/start-dashboard.ps1`. Script checa health antes de iniciar, usa `npm run start` quando o backend n?o responde, evita iniciar outra inst?ncia quando health retorna 200 e n?o inicia worker. A execu??o real abriu `http://127.0.0.1:3000/dashboard` no navegador padr?o.
+- Foram adicionados ao menu central links para Social Media Factory/Auto Post e Blog Factory, p?ginas existentes. M?dulos sem UI pr?pria continuam acess?veis por APIs e integra??es autenticadas; nenhuma interface fict?cia foi criada.
+- Painel ?PROGRESSO GERAL DO SALE-IA V2? integrado ? central. Os valores s?o calculados em `src/services/projectProgressService.ts` por evid?ncias de implementa??o, resultados Jest por arquivo, typecheck/build, tabelas encontradas no SQLite e presen?a de configura??o. Evid?ncia anterior ? ?ltima altera??o de arquivo n?o conta. Integra??o ausente ? exibida como bloqueio e homologa??o n?o ? presumida.
+- Medi??o local observada em 2026-12-22: 62% t?cnico; 23% operacional; 43% geral; 57% restante. A tend?ncia inicial ? indeterminada porque n?o h? medi??o anterior.
+- Reporter Jest em `tools/jest-progress-reporter.cjs`; scripts typecheck/build registram resultados aprovados em `.local-state/progress-evidence.json` (arquivo ignorado, sem credenciais). Painel por m?dulo e lista de bloqueios tamb?m s?o derivados da evid?ncia.
+- `ProjectProgressSnapshot` e migration aditiva `20261220180000_project_progress_history` criados. N?o aplicados ao SQLite persistente. C?lculo ao vivo funciona; consulta/hist?rico entre medi??es depende da aplica??o ap?s backup e autoriza??o.
+- Testes: 53 suites/245 testes aprovados. `npm run typecheck`, `npm run build`, `npx prisma validate`, `/api/health`, `/dashboard`, `/dashboard/auth/check` e `/dashboard/progress` aprovados localmente. Redis n?o estava ativo; backend respondeu que jobs de background foram desativados. Nenhuma migration, publica??o, altera??o de credencial, push, merge ou deploy executados.
+
+### Medi??o final din?mica ? 2026-12-22
+
+Depois de corrigir o reporter e confirmar 54 suites/248 testes aprovados, typecheck, build e Prisma validate, a API autenticada registrou: **85% t?cnico, 41% operacional, 63% geral e 37% restante**. A tend?ncia ? indeterminada at? uma medi??o hist?rica existir. O hist?rico permanece pendente da migration aditiva n?o aplicada.
+
+Por m?dulo (t?cnico / operacional / consolidado): RB Factory Sites 85/43/64; Social Media Factory 80/30/55; Auto Post Engine 80/30/55; Afiliados IA/Qwen 90/45/68; Mercado Livre 80/30/55; Dropshipping 65/25/45; Blog Factory IA 80/30/55; Factory Ebooks IA 80/30/55; TikTok 90/45/68; Checkout/PIX 90/45/68; Dashboard/autentica??o 100/70/85; Infraestrutura compartilhada 100/70/85. Os valores operacionais n?o atingem 100 sem homologa??o real. Presen?a de vari?veis conta como configura??o, n?o como credencial v?lida/conectividade.
+
+#### Pesos da pontua??o calculada
+
+T?cnico: implementa??o localizada 25; testes do m?dulo aprovados e atuais 25; typecheck e build posteriores ? altera??o 20; tabela de persist?ncia observada 10; configura??o administrativa e teste de seguran?a 10; vari?veis de integra??o presentes proporcionalmente at? 10. Operacional: health local 10; tabela persistida 15; testes atuais 20; configura??o presente at? 25; homologa??o fim a fim comprovada 30, atualmente sem pontos. Presen?a de vari?vel n?o comprova validade ou conectividade. O geral ? a m?dia de t?cnico/operacional e os globais s?o m?dias simples dos m?dulos. Evid?ncia vencida por altera??o de arquivo n?o conta.
+
+Corre??o final da navega??o central: Factory Ebooks, TikTok, Checkout/PIX e Infraestrutura t?m links para seus cart?es de estado porque n?o foi localizada interface pr?pria em `public`; isso n?o finge opera??o de UI. A valida??o mais recente, ap?s essa altera??o, passou em 54 suites/249 testes; `/api/health` e `/dashboard/progress` responderam HTTP 200; medi??o 85% t?cnico, 41% operacional e 63% geral.
+
+### Estado SQLite observado e rec?lculo ? 2026-12-23
+
+O endpoint de opera??es do dashboard registrou aus?ncia das tabelas `SalesAction` e `DropshipSupplier`; elas agora s?o exigidas como evid?ncia de persist?ncia do Dashboard. `REDIS_URL` tamb?m participa da evid?ncia da infraestrutura; a conex?o local Redis foi recusada e as filas ficaram desativadas. Nenhuma migration foi aplicada.
+
+Ap?s esta corre??o, a medi??o autenticada foi **84% t?cnico, 39% operacional, 62% geral e 38% restante**. Por m?dulo (t?cnico/operacional/geral): RB Factory 85/43/64; Social 80/30/55; Auto Post 80/30/55; Afiliados 90/45/68; Mercado Livre 80/30/55; Dropshipping 65/25/45; Blog 80/30/55; Ebooks 80/30/55; TikTok 90/45/68; Checkout/PIX 90/45/68; Dashboard 90/55/73; Infraestrutura 95/58/77.
+
+Reporter atualizado para manter ?ltimo resultado e timestamp por suite quando a execu??o ? parcial. A su?te integral final passou 54 suites/250 testes; depois do ajuste, testes espec?ficos de c?lculo/rotas passaram (7 testes), typecheck/build/Prisma validate passaram e `/api/health` retornou 200.
+
+
+
+
+### Social Media Factory + Auto Post - 2026-12-23
+
+Implemented the shared AI provider path, provider provenance, multi-brand/product fields and a non-destructive initial seed. Migration `20261223120000_social_brand_profiles` created, not applied. No commercial claim was added; initial Frei products have only supplied names. Real OAuth publication remains unhomologated. See `docs/SOCIAL_MEDIA_FACTORY_IA.md` and `docs/SOCIAL_AUTO_POST_ENGINE_RUNBOOK.md`.

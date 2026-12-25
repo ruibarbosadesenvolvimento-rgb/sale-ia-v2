@@ -15,6 +15,22 @@ model SystemConfig {
   updatedAt   DateTime @updatedAt
 }
 
+model ProjectProgressSnapshot {
+  id                String   @id @default(uuid())
+  createdAt         DateTime @default(now())
+  technicalPercent  Int
+  operationalPercent Int
+  overallPercent    Int
+  remainingPercent  Int
+  trend             Int      @default(0)
+  fingerprint       String   @unique
+  modulesJson       String
+  blockersJson      String
+  checksJson        String
+
+  @@index([createdAt])
+}
+
 model Lead {
   id        String   @id @default(uuid())
   name      String?
@@ -56,6 +72,7 @@ model Product {
   orderItems OrderItem[]
 
   supplierProducts SupplierProduct[]
+  socialProducts  SocialProduct[]
 }
 
 model Quote {
@@ -1431,6 +1448,7 @@ model AfiliadoPublicacao {
   produto            AfiliadoProduto @relation(fields: [produtoId], references: [id], onDelete: Cascade)
   canal              String
   postIdExterno      String?
+  externalEventKey   String?        @unique
   dataPublicacao     DateTime       @default(now())
   status             String         @default("PENDENTE")
   cliques            Int            @default(0)
@@ -1849,6 +1867,7 @@ model SocialWorkspace {
   accounts SocialAccount[]
   posts    SocialPost[]
   automationRuns SocialAutomationRun[]
+  brands SocialBrand[]
 
   @@index([active, updatedAt])
 }
@@ -1872,6 +1891,7 @@ model SocialAccount {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   oauthStates    SocialOAuthState[]
+  postingJobs    SocialPostJob[]
 
   @@unique([workspaceId, platform, externalId])
   @@index([workspaceId, platform, status])
@@ -1900,6 +1920,7 @@ model SocialPost {
   updatedAt      DateTime @updatedAt
 
   logs SocialPublishLog[]
+  postingJob SocialPostJob?
 
   @@index([workspaceId, status, scheduledFor])
   @@index([platform, status, scheduledFor])
@@ -1947,4 +1968,105 @@ model SocialAutomationRun {
 
   @@unique([workspaceId, runDate])
   @@index([status, startedAt])
+}
+
+// Tenant-scoped brand claims are stored as JSON text for SQLite compatibility.
+model SocialBrand {
+  id             String   @id @default(uuid())
+  workspaceId    String
+  workspace      SocialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name           String
+  slug           String
+  facts          String   @default("[]")
+  verifiedClaims String   @default("[]")
+  description    String?
+  visualIdentity String   @default("{}")
+  targetAudience String?
+  serviceRegion  String?
+  communicationTone String @default("neutro")
+  timezone       String   @default("America/Sao_Paulo")
+  publicationSettings String @default("{\"enabled\":false,\"postsPerDay\":4,\"times\":[\"09:00\",\"12:00\",\"15:00\",\"18:00\"],\"weekdays\":[1,2,3,4,5,6,7]}")
+  campaignHistory String @default("[]")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  products SocialProduct[]
+  jobs     SocialPostJob[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, active])
+}
+
+model SocialProduct {
+  id              String   @id @default(uuid())
+  brandId         String
+  brand           SocialBrand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  catalogProductId String? @unique
+  catalogProduct  Product? @relation(fields: [catalogProductId], references: [id], onDelete: SetNull)
+  name            String
+  slug            String
+  description     String?
+  facts           String   @default("[]")
+  verifiedClaims  String   @default("[]")
+  imageUrls       String   @default("[]")
+  price           Float?
+  audience        String?
+  campaignLabel   String?
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  jobs SocialPostJob[]
+
+  @@unique([brandId, slug])
+  @@index([brandId, active])
+}
+
+model SocialPostJob {
+  id                String   @id @default(uuid())
+  brandId           String
+  brand             SocialBrand @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  productId         String?
+  product           SocialProduct? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  socialAccountId   String
+  socialAccount     SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Restrict)
+  postId            String   @unique
+  post              SocialPost @relation(fields: [postId], references: [id], onDelete: Restrict)
+  idempotencyKey    String   @unique
+  status            String   @default("DRAFT")
+  angle             String?
+  contentHash       String?
+  approvedContent   String?
+  approvedAt        DateTime?
+  approvedBy        String?
+  attempts          Int      @default(0)
+  maxAttempts       Int      @default(3)
+  nextAttemptAt     DateTime?
+  lockedAt          DateTime?
+  externalPostId    String?
+  publishedUrl      String?
+  lastError         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  metrics SocialPostMetric[]
+
+  @@index([status, nextAttemptAt])
+  @@index([socialAccountId, status, createdAt])
+  @@index([brandId, createdAt])
+}
+
+model SocialPostMetric {
+  id          String   @id @default(uuid())
+  jobId       String
+  job         SocialPostJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  metric      String
+  value       Float
+  source      String
+  observedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([jobId, observedAt])
+  @@index([metric, observedAt])
 }

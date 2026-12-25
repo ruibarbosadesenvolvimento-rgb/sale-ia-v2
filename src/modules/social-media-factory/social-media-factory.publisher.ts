@@ -1,6 +1,7 @@
 import { PrismaClient, SocialPost, SocialAccount } from '@prisma/client';
 import { isIP } from 'node:net';
 import { getValidSocialAccessToken } from './social-media-factory.oauth';
+import { classifyHttpFailure, SocialPublisherError, transportFailure } from './publisher.interface';
 
 const prisma = new PrismaClient();
 const DRY_RUN = process.env.SOCIAL_MEDIA_DRY_RUN === 'true';
@@ -35,16 +36,28 @@ function assertPublicHttps(value: string): URL {
   return url;
 }
 async function requestJson(url: string, init?: RequestInit): Promise<any> {
-  const response = await fetch(url, init);
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, signal: init?.signal || AbortSignal.timeout(45_000) });
+  } catch (error: any) {
+    throw transportFailure(error);
+  }
   const raw = await response.text();
   let body: any;
   try { body = raw ? JSON.parse(raw) : {}; } catch { body = { message: raw.slice(0, 300) }; }
   if (!response.ok) {
     const detail = body?.error?.message || body?.error_description || body?.message || `HTTP ${response.status}`;
-    throw new Error(String(detail).slice(0, 400));
+    throw new SocialPublisherError(classifyHttpFailure(response.status), String(detail).slice(0, 400), response.status);
   }
   if (body?.error && body.error.code && body.error.code !== 'ok') throw new Error(String(body.error.message || body.error.code).slice(0, 400));
   return body;
+}
+async function fetchWithPublishTimeout(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: init?.signal || AbortSignal.timeout(45_000) });
+  } catch (error: any) {
+    throw transportFailure(error);
+  }
 }
 async function tokenFor(account: SocialAccount): Promise<string> {
   return getValidSocialAccessToken(account);
@@ -136,8 +149,8 @@ async function publishYouTube(post: SocialPost, account: SocialAccount, token: s
   const mediaUrl = assertPublicHttps(media);
   const allowedHosts = (process.env.SOCIAL_MEDIA_MEDIA_ALLOWED_HOSTS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   if (!allowedHosts.includes(mediaUrl.hostname.toLowerCase())) throw new Error('Por segurança, o host da mídia precisa estar em SOCIAL_MEDIA_MEDIA_ALLOWED_HOSTS antes do upload para YouTube.');
-  const mediaResponse = await fetch(mediaUrl.toString());
-  if (!mediaResponse.ok) throw new Error(`Não foi possível obter o vídeo para YouTube (HTTP ${mediaResponse.status}).`);
+  const mediaResponse = await fetchWithPublishTimeout(mediaUrl.toString());
+  if (!mediaResponse.ok) throw new SocialPublisherError(classifyHttpFailure(mediaResponse.status), `Não foi possível obter o vídeo para YouTube (HTTP ${mediaResponse.status}).`, mediaResponse.status);
   const contentType = mediaResponse.headers.get('content-type') || 'video/mp4';
   if (!contentType.startsWith('video/')) throw new Error('O recurso informado não foi reconhecido como vídeo.');
   const contentLength = Number(mediaResponse.headers.get('content-length') || 0);
@@ -149,13 +162,13 @@ async function publishYouTube(post: SocialPost, account: SocialAccount, token: s
   const initUrl = new URL('https://www.googleapis.com/upload/youtube/v3/videos');
   initUrl.searchParams.set('uploadType', 'resumable');
   initUrl.searchParams.set('part', 'snippet,status');
-  const init = await fetch(initUrl.toString(), { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': contentType, 'X-Upload-Content-Length': String(bytes.length) }, body: JSON.stringify(metadata) });
-  if (!init.ok) throw new Error(`YouTube não iniciou o upload (HTTP ${init.status}).`);
+  const init = await fetchWithPublishTimeout(initUrl.toString(), { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': contentType, 'X-Upload-Content-Length': String(bytes.length) }, body: JSON.stringify(metadata) });
+  if (!init.ok) throw new SocialPublisherError(classifyHttpFailure(init.status), `YouTube não iniciou o upload (HTTP ${init.status}).`, init.status);
   const uploadUrl = init.headers.get('location');
   if (!uploadUrl || !uploadUrl.startsWith('https://www.googleapis.com/upload/youtube/')) throw new Error('YouTube não retornou URL de upload válida.');
-  const uploaded = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType, 'Content-Length': String(bytes.length) }, body: bytes as any });
+  const uploaded = await fetchWithPublishTimeout(uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType, 'Content-Length': String(bytes.length) }, body: bytes as any });
   const result: any = await uploaded.json().catch(() => ({} as any));
-  if (!uploaded.ok) throw new Error(String(result?.error?.message || `YouTube upload falhou (HTTP ${uploaded.status}).`));
+  if (!uploaded.ok) throw new SocialPublisherError(classifyHttpFailure(uploaded.status), String(result?.error?.message || `YouTube upload falhou (HTTP ${uploaded.status}).`), uploaded.status);
   return { status: 'PUBLISHED', externalPostId: String(result.id || ''), publishedUrl: result.id ? `https://www.youtube.com/watch?v=${result.id}` : undefined, message: 'Vídeo enviado ao YouTube; a visibilidade depende da auditoria do projeto Google e das configurações do canal.' };
 }
 
@@ -168,17 +181,47 @@ export async function publishSocialPost(postId: string): Promise<PublishResult> 
   });
   if (!accounts.length) throw new Error(`Nenhuma conta ${post.platform} autorizada para este projeto.`);
   if (accounts.length > 1) throw new Error(`Há ${accounts.length} contas ${post.platform} conectadas neste projeto. Selecione explicitamente a conta de destino antes de publicar.`);
-  const account = accounts[0];
+  return publishSocialPostForAccount(postId, accounts[0].id);
+}
+
+export async function publishSocialPostForAccount(postId: string, socialAccountId: string): Promise<PublishResult> {
+  const post = await prisma.socialPost.findUnique({ where: { id: postId }, include: { workspace: true } });
+  if (!post || !post.workspace.active) throw new Error('Post ou projeto ativo não encontrado.');
+  const account = await prisma.socialAccount.findUnique({ where: { id: socialAccountId } });
+  if (!account || account.workspaceId !== post.workspaceId || account.platform !== post.platform) {
+    throw new SocialPublisherError('PERMANENT', 'The explicit socialAccountId does not match this post workspace/platform.');
+  }
+  if (!['CONNECTED', 'AUTHORIZED'].includes(account.status) || !account.accessTokenEncrypted) {
+    throw new SocialPublisherError('PERMANENT', 'The selected social account is not authorized.');
+  }
   const token = await tokenFor(account);
+  let result: PublishResult;
   switch (post.platform) {
-    case 'FACEBOOK': return publishFacebook(post, account, token);
-    case 'INSTAGRAM': return publishInstagram(post, account, token);
-    case 'TIKTOK': return publishTikTok(post, account, token);
-    case 'GOOGLE_BUSINESS': return publishGoogleBusiness(post, account, token);
-    case 'PINTEREST': return publishPinterest(post, account, token);
-    case 'YOUTUBE': return publishYouTube(post, account, token);
+    case 'FACEBOOK': result = await publishFacebook(post, account, token); break;
+    case 'INSTAGRAM': result = await publishInstagram(post, account, token); break;
+    case 'TIKTOK': result = await publishTikTok(post, account, token); break;
+    case 'GOOGLE_BUSINESS': result = await publishGoogleBusiness(post, account, token); break;
+    case 'PINTEREST': result = await publishPinterest(post, account, token); break;
+    case 'YOUTUBE': result = await publishYouTube(post, account, token); break;
     default: throw new Error(`Plataforma não suportada: ${post.platform}`);
   }
+  if (result.status === 'DRY_RUN') {
+    throw new SocialPublisherError('INTEGRATION_REQUIRED', 'Dry-run responses cannot be recorded as delivery success by the Auto Post Engine.');
+  }
+  return result;
+}
+
+export async function reconcileSocialPostForAccount(postId: string, socialAccountId: string): Promise<'PUBLISHED' | 'PROCESSING' | 'PERMANENT'> {
+  const post = await prisma.socialPost.findUnique({ where: { id: postId }, include: { workspace: true } });
+  if (!post || !post.externalPostId) return 'PERMANENT';
+  const account = await prisma.socialAccount.findUnique({ where: { id: socialAccountId } });
+  if (!account || account.workspaceId !== post.workspaceId || account.platform !== post.platform) return 'PERMANENT';
+  if (post.platform !== 'TIKTOK') return 'PERMANENT';
+  const result = await requestJson('https://open.tiktokapis.com/v2/post/publish/status/fetch/', { method: 'POST', headers: { Authorization: 'Bearer ' + await tokenFor(account), 'Content-Type': 'application/json' }, body: JSON.stringify({ publish_id: post.externalPostId }) });
+  const status = String(result.data?.status || '').toUpperCase();
+  if (['PUBLISH_COMPLETE', 'PUBLISHED'].includes(status)) return 'PUBLISHED';
+  if (['FAILED', 'PUBLISH_FAILED'].includes(status)) return 'PERMANENT';
+  return 'PROCESSING';
 }
 
 export async function checkSocialPostProcessing(postId: string): Promise<'PUBLISHED' | 'PROCESSING' | 'FAILED'> {

@@ -1,11 +1,13 @@
 import { generateVideoForPost } from './videoGeneration.service';
 import { Router, Request, Response, NextFunction } from 'express';
 import { PrismaClient } from '@prisma/client';
-import OpenAI from 'openai';
+import { aiProviderManager } from '../../services/ai/aiProviderManager';
+import { generateCreative } from './creative-generator';
 import crypto from 'node:crypto';
 import { createSocialAuthorizationUrl, socialOAuthConfigurationStatus } from './social-media-factory.oauth';
 import { publishQueuedSocialPost } from './social-media-factory.service';
 import { isVideoRendererAvailable } from './social-media-factory.automation';
+import socialPostingRoutes from './posting.routes';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -24,6 +26,7 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
   next();
 }
 router.use(requireAdmin);
+router.use('/posting', socialPostingRoutes);
 
 function normalizePlatform(value: unknown): Platform | null {
   const normalized = String(value || '').trim().toUpperCase().replace(/[ -]/g, '_');
@@ -49,7 +52,8 @@ router.get('/status', async (_req, res) => {
     module: 'Social Media Factory IA', status: 'READY_FOR_CONFIGURATION',
     platforms: PLATFORMS.map(platform => ({ platform, publishing: 'REQUIRES_OAUTH_AND_PROVIDER_ADAPTER' })),
     metrics: { workspaces, posts, scheduled, published, failed, deliveryUnknown, completedAutomationRuns },
-    aiConfigured: Boolean(process.env.OPENAI_API_KEY),
+    aiConfigured: aiProviderManager.getAvailableProviders().some(provider => provider.available),
+    aiProviders: aiProviderManager.getAvailableProviders(),
     oauth: socialOAuthConfigurationStatus(),
     schedulerEnabled: String(process.env.SOCIAL_MEDIA_FACTORY_ENABLED).toLowerCase() === 'true',
     note: 'Publicação real só ocorre após configurar credenciais e adaptador oficial da plataforma.'
@@ -113,7 +117,7 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
   const autoGenerateEnabled = typeof req.body?.autoGenerateEnabled === 'boolean' ? req.body.autoGenerateEnabled : current.autoGenerateEnabled === true;
   const autoPublishEnabled = typeof req.body?.autoPublishEnabled === 'boolean' ? req.body.autoPublishEnabled : current.autoPublishEnabled === true;
   if (autoPublishEnabled && !autoGenerateEnabled) return res.status(400).json({ error: 'Ative a geração automática antes de ativar a publicação automática.' });
-  if (autoGenerateEnabled && !process.env.OPENAI_API_KEY) return res.status(409).json({ error: 'Configure OPENAI_API_KEY antes de ativar a geração automática.' });
+  if (autoGenerateEnabled && !aiProviderManager.getAvailableProviders().some(provider => provider.available && provider.enabled !== false)) return res.status(409).json({ error: 'Configure ao menos um provedor de IA disponível (Gemini, Groq, Ollama, Qwen ou OpenAI) antes de ativar a geração automática.' });
   if (autoPublishEnabled) {
     const platforms = ['INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'PINTEREST'];
     for (const platform of platforms) {
@@ -143,7 +147,7 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
     contentTheme: String(req.body?.contentTheme ?? current.contentTheme ?? workspace.niche ?? workspace.name).slice(0, 300),
     brandVoice: String(req.body?.brandVoice ?? current.brandVoice ?? 'profissional, humano e confiável').slice(0, 300),
     contentInstructions: String(req.body?.contentInstructions ?? current.contentInstructions ?? '').slice(0, 2000),
-    postsPerDayPerPlatform: 5
+    postsPerDayPerPlatform: Number(current.postsPerDayPerPlatform) || 4
   };
   const updated = await prisma.socialWorkspace.update({ where: { id: workspace.id }, data: { settings: JSON.stringify(settings) }, select: { id: true, name: true, settings: true } });
   res.json({ workspace: updated, message: autoPublishEnabled ? 'Automação ativada. Serão criados até 5 conteúdos diários por rede; TikTok continuará exigindo consentimento explícito por publicação.' : 'Configurações de automação salvas.' });
@@ -212,37 +216,32 @@ router.post('/workspaces/:workspaceId/posts', async (req, res) => {
 router.post('/workspaces/:workspaceId/generate-batch', async (req, res) => {
   const workspace = await prisma.socialWorkspace.findUnique({ where: { id: req.params.workspaceId } });
   if (!workspace) return res.status(404).json({ error: 'Projeto não encontrado.' });
-  if (!process.env.OPENAI_API_KEY) return res.status(503).json({ error: 'Configure OPENAI_API_KEY para habilitar a geração por IA.' });
   const topic = String(req.body?.topic || '').trim();
   if (topic.length < 3) return res.status(400).json({ error: 'Informe o tema/campanha.' });
-  const count = Math.min(30, Math.max(1, Number(req.body?.count) || 30));
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-  const response = await client.chat.completions.create({
-    model: process.env.SOCIAL_MEDIA_AI_MODEL || 'gpt-4.1-mini',
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: 'Você é estrategista de redes sociais em português brasileiro. Gere conteúdo original, útil, sem alegações não verificadas, sem hashtags excessivas. Se a quantidade for múltipla de 6, distribua igualmente entre as seis plataformas, evitando duplicação literal. Retorne JSON {"posts":[{"platform":"INSTAGRAM|FACEBOOK|TIKTOK|YOUTUBE|GOOGLE_BUSINESS|PINTEREST","title":"...","caption":"...","hashtags":["..."],"contentType":"IMAGE|VIDEO|TEXT"}]}. Alterne plataformas e adapte tamanho/formato ao canal. Não invente fatos sobre a empresa.' },
-      { role: 'user', content: JSON.stringify({ empresa: workspace.name, nicho: workspace.niche, tema: topic, quantidade: count, plataformas: PLATFORMS, instrucoesAdicionais: String(req.body?.instructions || '').slice(0, 2000) }) }
-    ]
-  });
-  let generated: any;
-  try { generated = JSON.parse(response.choices[0]?.message?.content || '{}'); } catch { return res.status(502).json({ error: 'A IA retornou conteúdo em formato inválido.' }); }
-  if (!Array.isArray(generated.posts) || generated.posts.length === 0) return res.status(502).json({ error: 'A IA não gerou publicações válidas.' });
-  const posts = [];
-  for (const item of generated.posts.slice(0, count)) {
-    const platform = normalizePlatform(item.platform);
-    const caption = String(item.caption || '').trim();
-    if (!platform || !caption) continue;
-    posts.push(await prisma.socialPost.create({ data: {
-      workspaceId: workspace.id, platform, title: item.title ? String(item.title).slice(0, 200) : null,
-      caption: caption.slice(0, 5000), hashtags: Array.isArray(item.hashtags) ? item.hashtags.map(String).join(' ') : null,
-      contentType: ['IMAGE', 'VIDEO', 'TEXT', 'CAROUSEL', 'SHORT'].includes(String(item.contentType).toUpperCase()) ? String(item.contentType).toUpperCase() : 'TEXT',
-      status: 'DRAFT'
-    } }));
+  const requestedCount = Number(req.body?.count);
+  const count = Number.isFinite(requestedCount) ? Math.min(30, Math.max(1, Math.floor(requestedCount))) : 6;
+  const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, take: 100, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
+  const brand = brands[0];
+  if (!brand) return res.status(409).json({ error: 'SOCIAL_BRAND_REQUIRED', message: 'Cadastre uma marca ativa antes de gerar conteúdo.' });
+  const drafts: Array<{ platform: Platform; product: (typeof brand.products)[number] | null; creative: Awaited<ReturnType<typeof generateCreative>> }> = [];
+  for (let index = 0; index < count; index++) {
+    const platform = PLATFORMS[index % PLATFORMS.length];
+    const product = brand.products.length ? brand.products[index % brand.products.length] : null;
+    try {
+      const creative = await generateCreative({ brand, product, platform, angle: `${topic} variation ${index + 1}`, instructions: String(req.body?.instructions || '').trim().slice(0, 2000) });
+      drafts.push({ platform, product, creative });
+    } catch (error: any) {
+      return res.status(['AI_PROVIDER_UNAVAILABLE', 'AI_PROVIDER_NOT_CONFIGURED'].includes(error?.message) ? 503 : 502)
+        .json({ error: String(error?.message || 'AI_CREATIVE_FAILED'), created: 0 });
+    }
   }
-  res.status(201).json({ created: posts.length, posts, message: 'Conteúdo criado como rascunho; revise e agende.' });
+  const posts = await prisma.$transaction(drafts.map(({ platform, product, creative }) => prisma.socialPost.create({ data: {
+    workspaceId: workspace.id, platform, title: creative.title, caption: creative.caption,
+    hashtags: creative.hashtags.join(' '), contentType: creative.contentType,
+    status: 'DRAFT', metadata: JSON.stringify({ socialBrandId: brand.id, socialProductId: product?.id || null, aiProvider: creative.provider, aiModel: creative.model, aiFallback: creative.fallback, claimsUsed: creative.claimsUsed, source: 'social-media-factory' })
+  } })));
+  res.status(201).json({ created: posts.length, posts, message: 'Conteúdo criado como rascunho; revise e agende.', provider: posts.length ? JSON.parse(posts[0].metadata || '{}').aiProvider : null });
 });
-
 router.post('/posts/:postId/schedule', async (req, res) => {
   const scheduledFor = new Date(req.body?.scheduledFor);
   if (Number.isNaN(scheduledFor.getTime()) || scheduledFor.getTime() <= Date.now()) return res.status(400).json({ error: 'Agende para uma data futura válida.' });
@@ -259,8 +258,9 @@ router.post('/posts/:postId/schedule', async (req, res) => {
 });
 
 router.post('/posts/:postId/publish', async (req, res) => {
-  const post = await prisma.socialPost.findUnique({ where: { id: req.params.postId } });
+  const post = await prisma.socialPost.findUnique({ where: { id: req.params.postId }, include: { postingJob: true } });
   if (!post) return res.status(404).json({ error: 'Publicação não encontrada.' });
+  if (post.postingJob) return res.status(409).json({ error: 'AUTO_POST_JOB_REQUIRES_APPROVAL_AND_WORKER', jobId: post.postingJob.id });
   if (post.status === 'PUBLISHED') return res.status(409).json({ error: 'Esta publicação já foi enviada.', post });
   const result = await publishQueuedSocialPost(post.id);
   if (!result.accepted) return res.status(409).json(result);

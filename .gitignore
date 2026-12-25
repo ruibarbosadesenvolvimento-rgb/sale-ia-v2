@@ -18,6 +18,7 @@ dist/
 build/
 .next/
 coverage/
+.local-state/
 
 *.log
 .DS_Store

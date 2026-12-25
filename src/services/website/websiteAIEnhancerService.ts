@@ -44,7 +44,7 @@ export class WebsiteAIEnhancerService {
       providers: this.getProviderInfo(),
       order:
         process.env.WEBSITE_AI_PROVIDER_ORDER ||
-        'gemini,qwen,openai'
+        'gemini,groq,ollama,openai'
     };
   }
 

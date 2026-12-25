@@ -1,12 +1,14 @@
 import { PrismaClient, SocialWorkspace } from '@prisma/client';
 import OpenAI from 'openai';
+import { aiProviderManager } from '../../services/ai/aiProviderManager';
+import { generateCreative } from './creative-generator';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 
 const prisma = new PrismaClient();
 const PLATFORMS = ['INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'PINTEREST'] as const;
-const DAILY_HOURS = [9, 12, 15, 18, 21];
+const DAILY_HOURS = [9, 12, 15, 18];
 
 function parseSettings(workspace: SocialWorkspace): Record<string, any> {
   try { return JSON.parse(workspace.settings || '{}'); } catch { return {}; }
@@ -47,7 +49,7 @@ async function generateImage(client: OpenAI, workspace: SocialWorkspace, theme: 
   if (String(process.env.SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED).toLowerCase() !== 'true') return {};
   const base = publicBaseUrl();
   if (!base) return {};
-  const prompt = `Create a polished social-media marketing photograph for a real business. Business: ${workspace.name}. Segment: ${workspace.niche || 'general business'}. Campaign/theme: ${theme}. Brand voice: ${parseSettings(workspace).brandVoice || 'professional, approachable, Brazilian Portuguese audience'}. Visual concept ${slot + 1} of 5. Premium commercial photography, realistic materials, clear subject, uncluttered composition, no words, no letters, no logos, no watermarks, square 1:1 composition. Do not invent product claims or include fake text.`;
+  const prompt = `Create a polished social-media marketing photograph for a real business. Business: ${workspace.name}. Segment: ${workspace.niche || 'general business'}. Campaign/theme: ${theme}. Brand voice: ${parseSettings(workspace).brandVoice || 'professional, approachable, Brazilian Portuguese audience'}. Illustrative campaign artwork, not a documentary photograph and not proof of the real product appearance. Use a generic visual concept with no product specifications, claims, text, logos or watermarks. Premium clean composition, square 1:1.`;
   const imageResult: any = await client.images.generate({
     model: process.env.SOCIAL_MEDIA_IMAGE_MODEL || 'gpt-image-1',
     prompt,
@@ -106,26 +108,26 @@ export async function generateDailySocialContent(workspaceId: string): Promise<{
   const claimed = await claimRun(workspace.id, runDate);
   if (!claimed) return { skipped: true };
   try {
-    if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY não está configurada.');
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    if (!aiProviderManager.getAvailableProviders().some(provider => provider.available)) throw new Error('AI_PROVIDER_NOT_CONFIGURED');
     const theme = String(settings.contentTheme || workspace.niche || workspace.name).slice(0, 300);
-    const assigned = Array.from({ length: 5 }, (_, slot) => PLATFORMS.map((platform, platformIndex) => ({ slot, platformIndex, platform }))).flat();
-    const response = await client.chat.completions.create({
-      model: process.env.SOCIAL_MEDIA_AI_MODEL || 'gpt-4.1-mini',
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: 'Você é diretor editorial e social media sênior brasileiro. Gere exatamente 30 conteúdos originais, em português brasileiro, 5 para cada uma das seis redes. Retorne somente JSON {"posts":[{"platform":"...","slot":0,"title":"...","caption":"...","hashtags":["..."]}]}. Siga rigorosamente a lista de tarefas e a ordem recebidas; mantenha o platform e slot indicados em cada tarefa. Cada legenda deve ser própria da rede, útil e natural, sem afirmações factuais inventadas, sem alegações enganosas, com CTA discreto e no máximo 5 hashtags. Instagram: legenda visual e curta; Facebook: conversacional; TikTok: gancho breve; YouTube: título claro e descrição; Google Business: local e objetivo; Pinterest: descrição pesquisável. Não inclua URLs inventadas.' },
-        { role: 'user', content: JSON.stringify({ empresa: workspace.name, segmento: workspace.niche, campanha: theme, tomDeVoz: settings.brandVoice || 'profissional, humano e confiável', dataLocal: runDate, tarefas: assigned.map(x => ({ platform: x.platform, slot: x.slot, horaLocal: DAILY_HOURS[x.slot], objetivo: 'criar um conteúdo único para este canal e horário' })), instrucoes: String(settings.contentInstructions || '').slice(0, 2000) }) }
-      ]
-    });
-    let generated: any;
-    try { generated = JSON.parse(response.choices[0]?.message?.content || '{}'); } catch { throw new Error('A IA retornou conteúdo em formato inválido.'); }
-    if (!Array.isArray(generated.posts) || generated.posts.length !== 30) throw new Error('A IA não retornou exatamente 30 conteúdos; lote diário cancelado para evitar calendário incompleto.');
-    if (generated.posts.some((item: any) => !String(item?.caption || '').trim())) throw new Error('A IA retornou conteúdo sem legenda; lote diário cancelado para evitar publicações vazias.');
-    const normalized = generated.posts.map((item: any, index: number) => ({ ...item, ...assigned[index] }));
+    const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
+    if (!brands.length) throw new Error('SOCIAL_BRAND_REQUIRED');
+    const normalized: Array<any> = [];
+    for (const brand of brands) {
+      const assigned = Array.from({ length: DAILY_HOURS.length }, (_, slot) => PLATFORMS.map((platform, platformIndex) => ({ slot, platformIndex, platform }))).flat();
+      for (let index = 0; index < assigned.length; index++) {
+        const task = assigned[index];
+        const product = brand.products.length ? brand.products[index % brand.products.length] : null;
+        const creative = await generateCreative({ brand, product, platform: task.platform, angle: `${theme} channel ${task.platform}, slot ${task.slot + 1}` });
+        normalized.push({ ...creative, ...task, brandId: brand.id, productId: product?.id || null });
+      }
+    }
+    const imageClient = process.env.OPENAI_API_KEY && String(process.env.SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED).toLowerCase() === 'true'
+      ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: Number(process.env.AI_PROVIDER_TIMEOUT_MS) || 30000, maxRetries: 0 })
+      : null;
     const images: Array<{ imageUrl?: string; videoUrl?: string }> = [];
-    for (let slot = 0; slot < 5; slot++) {
-      try { images[slot] = await generateImage(client, workspace, theme, runDate, slot); }
+    for (let slot = 0; imageClient && slot < DAILY_HOURS.length; slot++) {
+      try { images[slot] = await generateImage(imageClient, workspace, theme, runDate, slot); }
       catch (error: any) {
         images[slot] = {};
         console.error('[SOCIAL MEDIA FACTORY] image generation failed:', String(error?.message || error).slice(0, 250));
@@ -154,7 +156,7 @@ export async function generateDailySocialContent(workspaceId: string): Promise<{
         caption: caption.slice(0, 5000), hashtags: Array.isArray(item.hashtags) ? item.hashtags.map(String).join(' ') : null,
         contentType, mediaUrls: mediaUrls.length ? JSON.stringify(mediaUrls) : null,
         status, scheduledFor,
-        metadata: JSON.stringify({ autoGenerated: true, runDate, slot, requiresManualConsent: tiktokNeedsConsent, mediaGenerated: Boolean(imageUrl), videoGenerated: Boolean(videoUrl), aiGeneratedMedia: Boolean(imageUrl || videoUrl) })
+        metadata: JSON.stringify({ autoGenerated: true, runDate, slot, socialBrandId: item.brandId, socialProductId: item.productId, requiresManualConsent: tiktokNeedsConsent, mediaGenerated: Boolean(imageUrl), mediaOrigin: imageUrl ? 'ai_illustration' : null, videoGenerated: Boolean(videoUrl), aiGeneratedMedia: Boolean(imageUrl || videoUrl), aiProvider: item.provider, aiModel: item.model, aiFallback: item.fallback, claimsUsed: item.claimsUsed })
       } });
       created++;
     }

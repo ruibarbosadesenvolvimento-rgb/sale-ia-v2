@@ -1,34 +1,25 @@
-﻿import axios from 'axios';
+import axios from 'axios';
 import { AIProvider, AIRequest } from '../aiProvider';
 
 export class GeminiProvider implements AIProvider {
   readonly name = 'gemini' as const;
 
-  private readonly DEFAULT_MODELS = [
-    'gemini-flash-latest',
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-flash-lite-latest',
-    'gemini-1.5-flash'
-  ];
+  private readonly DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  private lastUsedModel: string | null = null;
 
   private get apiKey(): string {
     return process.env.GEMINI_API_KEY || '';
   }
+
+  modelName() { return this.lastUsedModel || this.candidateModels[0] || 'gemini'; }
 
   isAvailable(): boolean {
     return this.apiKey.length > 0;
   }
 
   private get candidateModels(): string[] {
-    const primary = process.env.GEMINI_WEBSITE_MODEL || '';
-
-    const list = primary
-      ? [primary, ...this.DEFAULT_MODELS]
-      : [...this.DEFAULT_MODELS];
-
-    return [...new Set(list)];
+    const primary = (process.env.GEMINI_WEBSITE_MODEL || '').trim();
+    return [...new Set([primary, ...this.DEFAULT_MODELS].filter(Boolean))];
   }
 
   async generate(request: AIRequest): Promise<string | null> {
@@ -38,6 +29,7 @@ export class GeminiProvider implements AIProvider {
     }
 
     const models = this.candidateModels;
+    this.lastUsedModel = null;
 
     for (let i = 0; i < models.length; i++) {
       const model = models[i];
@@ -70,7 +62,7 @@ export class GeminiProvider implements AIProvider {
             generationConfig
           },
           {
-            timeout: 60000
+            timeout: Number(process.env.AI_PROVIDER_TIMEOUT_MS) || 30000
           }
         );
 
@@ -78,6 +70,7 @@ export class GeminiProvider implements AIProvider {
           response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
         if (text) {
+          this.lastUsedModel = model;
           console.log(`[AI:Gemini] sucesso: ${model}`);
           return text;
         }
