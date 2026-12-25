@@ -11,6 +11,7 @@ import productSegmentRoutes from './productSegmentRoutes';
 import followUpRoutes from './followUpRoutes';
 import outreachRoutes from './outreachRoutes';
 import { Router } from "express";
+import { rateLimit } from "../middlewares/security";
 import { chat } from "../controllers/chatController";
 import dashboardRoutes from "./dashboardRoutes";
 import leadRoutes from "./leadRoutes";
@@ -39,7 +40,7 @@ router.get("/health", (_req, res) => {
 });
 
 // Core routes
-router.post("/chat", chat);
+router.post("/chat", rateLimit({ name: "public-chat", windowMs: 60_000, limit: 10 }), chat);
 router.use("/dashboard", dashboardRoutes);
 router.use("/leads", leadRoutes);
 router.use("/payments", paymentRoutes);
