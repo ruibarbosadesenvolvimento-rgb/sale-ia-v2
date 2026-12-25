@@ -20,6 +20,13 @@ describe('AI provider manager policy', () => {
     if (oldQwenEnabled === undefined) delete process.env.QWEN_ENABLED; else process.env.QWEN_ENABLED = oldQwenEnabled;
   });
 
+  it('reports disabled Qwen as unavailable in provider status', () => {
+    process.env.QWEN_ENABLED = 'false';
+    const manager: any = new AIProviderManager();
+    manager.providers = [provider('qwen', 'unused'), provider('groq', 'ok')];
+    expect(manager.getAvailableProviders().find((item: any) => item.name === 'qwen')).toMatchObject({ available: false, enabled: false });
+  });
+
   it('does not call Qwen unless QWEN_ENABLED is explicitly true', async () => {
     process.env.AI_PROVIDER_ORDER = 'qwen,groq';
     process.env.QWEN_ENABLED = 'false';
