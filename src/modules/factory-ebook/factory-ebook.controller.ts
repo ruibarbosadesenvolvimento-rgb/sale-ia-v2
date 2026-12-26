@@ -211,24 +211,33 @@ export const importarCalendarioSocial = async (req: Request, res: Response) => {
   if (!bookTitle || !bookTheme) return res.status(400).json({ sucesso: false, erro: 'BOOK_TITLE_AND_THEME_REQUIRED' });
   const importKey = createHash('sha256').update(workspaceId + ':' + bookTitle.toLowerCase() + ':' + bookTheme.toLowerCase()).digest('hex');
   try {
-    const workspace = await prisma.socialWorkspace.findUnique({ where: { id: workspaceId }, select: { id: true, active: true } });
-    if (!workspace?.active) return res.status(404).json({ sucesso: false, erro: 'SOCIAL_WORKSPACE_NOT_FOUND' });
-    const previous = await prisma.socialPost.findFirst({ where: { workspaceId, metadata: { contains: importKey } }, select: { id: true } });
-    if (previous) return res.status(409).json({ sucesso: false, erro: 'FACTORY_EBOOK_CALENDAR_ALREADY_IMPORTED' });
     const calendar = socialPublisher.gerarCalendario30Dias({ ...metadataLivro, titulo: bookTitle, tema: bookTheme });
     const rows = calendar.map(item => ({
       workspaceId,
       platform: item.dia % 2 === 0 ? 'TIKTOK' : 'INSTAGRAM',
       contentType: 'TEXT',
       title: bookTitle,
-      caption: (item.hook + '\n\n' + item.legenda).slice(0, 5000),
+      caption: (item.hook + '\\n\\n' + item.legenda).slice(0, 5000),
       hashtags: item.hashtags,
       status: 'DRAFT',
       metadata: JSON.stringify({ source: 'factory-ebook-calendar', importKey, bookTitle, bookTheme, day: item.dia, suggestedPlatform: item.plataforma }),
     }));
-    const created = await prisma.socialPost.createMany({ data: rows });
-    return res.status(201).json({ sucesso: true, criados: created.count, status: 'DRAFT', aviso: 'Os 30 conteúdos foram enviados como rascunhos. Revise mídia, formato e autorização antes de agendar ou publicar.' });
+    const created = await prisma.$transaction(async tx => {
+      const workspace = await tx.socialWorkspace.findUnique({ where: { id: workspaceId }, select: { id: true, active: true } });
+      if (!workspace?.active) throw new Error('SOCIAL_WORKSPACE_NOT_FOUND');
+      await tx.factoryEbookCalendarImport.create({ data: { workspaceId, importKey, bookTitle, bookTheme } });
+      const result = await tx.socialPost.createMany({ data: rows });
+      await tx.factoryEbookCalendarImport.update({ where: { importKey }, data: { postCount: result.count } });
+      return result.count;
+    });
+    return res.status(201).json({ sucesso: true, criados: created, status: 'DRAFT', aviso: 'Os 30 conteúdos foram enviados como rascunhos. Revise mídia, formato e autorização antes de agendar ou publicar.' });
   } catch (error: unknown) {
+    if (error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'P2002') {
+      return res.status(409).json({ sucesso: false, erro: 'FACTORY_EBOOK_CALENDAR_ALREADY_IMPORTED' });
+    }
+    if (error instanceof Error && error.message === 'SOCIAL_WORKSPACE_NOT_FOUND') {
+      return res.status(404).json({ sucesso: false, erro: 'SOCIAL_WORKSPACE_NOT_FOUND' });
+    }
     console.error('[Factory Ebook] Social calendar import error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_SOCIAL_IMPORT_FAILED' });
   }

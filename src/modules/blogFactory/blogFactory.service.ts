@@ -287,7 +287,24 @@ export class BlogFactoryService {
     });
   }
 
+  async recoverStalePublishingClaims(staleAfterMinutes = 30) {
+    const safeMinutes = Number.isFinite(staleAfterMinutes) ? Math.min(24 * 60, Math.max(5, Math.floor(staleAfterMinutes))) : 30;
+    const cutoff = new Date(Date.now() - safeMinutes * 60 * 1000);
+    const [drafts, live] = await Promise.all([
+      prisma.blogFactoryArticle.updateMany({
+        where: { status: 'PUBLISHING_TO_WORDPRESS', wordpressPostId: null, updatedAt: { lt: cutoff } },
+        data: { status: 'APPROVED' }
+      }),
+      prisma.blogFactoryArticle.updateMany({
+        where: { status: 'PUBLISHING_TO_WORDPRESS_LIVE', wordpressPostId: { not: null }, updatedAt: { lt: cutoff } },
+        data: { status: 'SENT_TO_WORDPRESS_DRAFT' }
+      })
+    ]);
+    return { draftClaimsRecovered: drafts?.count ?? 0, liveClaimsRecovered: live?.count ?? 0 };
+  }
+
   async publishArticle(id: string) {
+    await this.recoverStalePublishingClaims();
     const article = await prisma.blogFactoryArticle.findUnique({ where: { id } });
     if (!article) throw new Error('ARTICLE_NOT_FOUND');
     if (article.status === 'SENT_TO_WORDPRESS_DRAFT' || article.wordpressPostId) throw new Error('ARTICLE_ALREADY_SENT_TO_WORDPRESS');
@@ -329,6 +346,7 @@ export class BlogFactoryService {
   }
 
   async publishArticleLive(id: string) {
+    await this.recoverStalePublishingClaims();
     const article = await prisma.blogFactoryArticle.findUnique({ where: { id } });
     if (!article) throw new Error('ARTICLE_NOT_FOUND');
     if (article.status === 'PUBLISHED') throw new Error('ARTICLE_ALREADY_PUBLISHED');
@@ -363,6 +381,7 @@ export class BlogFactoryService {
   }
 
   async runAutomationCycle() {
+    const publishingRecovery = await this.recoverStalePublishingClaims();
     const staleBefore = new Date(Date.now() - 30 * 60 * 1000);
     const staleTopics = await prisma.blogFactoryTopic.findMany({
       where: { status: 'GENERATING_ARTICLE', updatedAt: { lt: staleBefore } },
@@ -389,7 +408,7 @@ export class BlogFactoryService {
       try { const article = await this.generateArticle(topic.id); generated.push(article.id); }
       catch (error) { failures.push({ topicId: topic.id, error: errorCode(error) }); }
     }
-    return { research, aiEnabled, topicsConsidered: topics.length, generatedArticleIds: generated, failures, requiresHumanApproval: true };
+    return { research, aiEnabled, topicsConsidered: topics.length, generatedArticleIds: generated, failures, publishingRecovery, requiresHumanApproval: true };
   }
 }
 
