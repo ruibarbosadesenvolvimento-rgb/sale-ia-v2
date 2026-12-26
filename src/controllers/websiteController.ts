@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { websiteService } from '../services/website/websiteService';
+import { prisma } from '../modules/mercadoLivre/lib/prisma';
 
 export class WebsiteController {
   async analyze(req: Request, res: Response) {
@@ -38,7 +39,7 @@ export class WebsiteController {
 
   async listDemos(req: Request, res: Response) {
     try {
-      const demos = await (require('@prisma/client').PrismaClient ? new (require('@prisma/client').PrismaClient)().websiteDemo.findMany({ orderBy: { generatedAt: 'desc' }, take: 50, include: { prospect: true } }) : []);
+      const demos = await prisma.websiteDemo.findMany({ orderBy: { generatedAt: 'desc' }, take: 50, include: { prospect: true } });
       res.json({ success: true, demos });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
