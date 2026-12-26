@@ -1,6 +1,6 @@
 jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
   prisma: {
-    business: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    business: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn() },
   },
 }));
 jest.mock('../src/services/prospecting/providers/businessProspectingManager', () => ({
@@ -26,6 +26,8 @@ describe('Hunter Prospector modes', () => {
     (prisma.business.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.business.create as jest.Mock).mockImplementation(async ({ data }: any) => ({ id: 'business-1', ...data }));
     (prisma.business.update as jest.Mock).mockImplementation(async ({ where, data }: any) => ({ id: where.id, ...data }));
+    (prisma.business.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.business.count as jest.Mock).mockResolvedValue(0);
   });
 
   it('searches all niches for website clients by default', async () => {
@@ -79,6 +81,24 @@ describe('Hunter Prospector modes', () => {
       data: expect.objectContaining({ phone: '19999990000', website: 'https://empresa.example', category: 'Serviços' }),
     }));
     expect(result.totalUpdated).toBe(1);
+  });
+
+  it('lists saved generic leads with safe filters and bounded pagination', async () => {
+    (prisma.business.findMany as jest.Mock).mockResolvedValue([{ id: 'lead-1', name: 'Clínica Exemplo' }]);
+    (prisma.business.count as jest.Mock).mockResolvedValue(1);
+
+    const result = await hunterProspectorService.listBusinesses({
+      segment: 'Clínicas', city: 'Vitória', state: 'ES', search: 'Clínica', page: 0, limit: 500,
+    });
+
+    expect(prisma.business.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        segment: { contains: 'Clínicas' }, city: { contains: 'Vitória' },
+        state: 'ES', name: { contains: 'Clínica' },
+      },
+      skip: 0, take: 100,
+    }));
+    expect(result).toMatchObject({ total: 1, page: 1, limit: 100, totalPages: 1 });
   });
 
   it('fails fast when no real prospecting provider is configured', async () => {
