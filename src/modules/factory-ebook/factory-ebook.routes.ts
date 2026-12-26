@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { adminAuthorization } from '../../middlewares/security';
 import {
-  analisarNichoAmazon, listarTendenciasAmazon, gerarLivroPDF, gerarLivroCompleto,
+  statusFactoryEbook, analisarNichoAmazon, listarTendenciasAmazon, gerarLivroPDF, gerarLivroCompleto,
   gerarImagemComGemini, prepararUploadAmazon, gerarCalendarioSocial, listarLivrosGerados, baixarLivroPDF, importarCalendarioSocial
 } from './factory-ebook.controller';
 
 export const factoryEbookRoutes = Router();
 factoryEbookRoutes.use(adminAuthorization);
+factoryEbookRoutes.get('/status', statusFactoryEbook);
 factoryEbookRoutes.get('/amazon/nicho/:nicho', analisarNichoAmazon);
 factoryEbookRoutes.get('/amazon/tendencias', listarTendenciasAmazon);
 factoryEbookRoutes.post('/livro/gerar', gerarLivroPDF);
