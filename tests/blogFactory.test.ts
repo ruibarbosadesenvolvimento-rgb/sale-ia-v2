@@ -40,7 +40,7 @@ describe('Blog Factory API', () => {
   it('rejects protected status endpoint without credentials', async () => {
     const response = await request(app).get('/api/blog-factory/status');
     expect(response.status).toBe(401);
-    expect(response.body.error).toBe('UNAUTHORIZED');
+    expect(response.body.error).toBe('ADMIN_UNAUTHORIZED');
   });
 
   it('returns module status with valid admin key', async () => {
