@@ -106,6 +106,12 @@ export const shopeeSellerAuthService = {
   async createAuthorizationUrl() {
     const { partnerId, partnerKey, redirectUri } = partnerConfig();
     const state = crypto.randomBytes(32).toString('hex');
+    const staleStates = await prisma.systemConfig.findMany({
+      where: { key: { startsWith: 'shopee.oauth.state.' } },
+      select: { key: true, value: true }, take: 200,
+    });
+    await Promise.all(staleStates.filter((item: { value: string }) => !Number.isFinite(Number(item.value)) || Number(item.value) < Date.now())
+      .map((item: { key: string; value: string }) => prisma.systemConfig.deleteMany({ where: { key: item.key, value: item.value } })));
     const expiresAt = Date.now() + STATE_TTL_MS;
     const stateKey = 'shopee.oauth.state.' + crypto.createHash('sha256').update(state).digest('hex');
     await prisma.systemConfig.create({
