@@ -12,4 +12,5 @@ router.post('/articles/draft', c.createDraft);
 router.patch('/articles/:id', c.updateDraft);
 router.post('/articles/:id/approve', c.approveArticle);
 router.post('/articles/:id/publish', c.publish);
+router.post('/articles/:id/publish-live', c.publishLive);
 export default router;
