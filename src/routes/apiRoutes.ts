@@ -28,16 +28,13 @@ import supplierRoutes from './supplierRoutes';
 import creativeRoutes from './creativeRoutes';
 import prospectingRoutes from './prospectingRoutes';
 import automationRoutes from "./automationRoutes";
+import { healthLive, healthReady } from "../controllers/healthController";
 
 const router = Router();
 
-router.get("/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    service: "SALE-IA-V2",
-    timestamp: new Date().toISOString()
-  });
-});
+router.get("/health", healthLive);
+router.get("/health/live", healthLive);
+router.get("/health/ready", healthReady);
 
 // Core routes
 router.post("/chat", rateLimit({ name: "public-chat", windowMs: 60_000, limit: 10 }), chat);
