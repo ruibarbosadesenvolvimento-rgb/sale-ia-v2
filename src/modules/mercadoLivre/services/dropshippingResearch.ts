@@ -90,7 +90,9 @@ const clamp = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(1
 export function validateEvidence(evidence: EvidenceRecord): string[] {
   const errors: string[] = [];
   if (!evidence.sourceName.trim()) errors.push('sourceName obrigatório');
+  if (evidence.sourceName.length > 200) errors.push('sourceName excede 200 caracteres');
   if (!evidence.field.trim()) errors.push('field obrigatório');
+  if (evidence.field.length > 100) errors.push('field excede 100 caracteres');
   if (!evidence.collectedAt || Number.isNaN(Date.parse(evidence.collectedAt))) {
     errors.push('collectedAt deve ser uma data ISO válida');
   }
@@ -98,13 +100,23 @@ export function validateEvidence(evidence: EvidenceRecord): string[] {
     errors.push('observedAt deve ser uma data ISO válida');
   }
   if (evidence.sourceUrl) {
-    try {
-      const parsed = new URL(evidence.sourceUrl);
-      if (!['https:', 'http:'].includes(parsed.protocol)) errors.push('protocolo da fonte inválido');
-    } catch {
-      errors.push('sourceUrl inválida');
+    if (evidence.sourceUrl.length > 2048) {
+      errors.push('sourceUrl excede 2048 caracteres');
+    } else {
+      try {
+        const parsed = new URL(evidence.sourceUrl);
+        if (!['https:', 'http:'].includes(parsed.protocol)) errors.push('protocolo da fonte inválido');
+        if (parsed.username || parsed.password) errors.push('sourceUrl não pode conter credenciais');
+        if (parsed.hostname.toLowerCase() === 'localhost' || parsed.hostname.toLowerCase().endsWith('.localhost')) {
+          errors.push('sourceUrl não pode apontar para localhost');
+        }
+      } catch {
+        errors.push('sourceUrl inválida');
+      }
     }
   }
+  if (evidence.notes && evidence.notes.length > 2000) errors.push('notes excede 2000 caracteres');
+  if (typeof evidence.value === 'string' && evidence.value.length > 2000) errors.push('value excede 2000 caracteres');
   if (!Number.isFinite(evidence.confidencePct) || evidence.confidencePct < 0 || evidence.confidencePct > 100) {
     errors.push('confidencePct deve estar entre 0 e 100');
   }
