@@ -173,6 +173,7 @@ export class ShopeeAffiliateOpenApi {
       limit,
       hasNextPage: pageInfo.hasNextPage === true,
       offers,
+      discardedCount: data.nodes.length - offers.length,
       warnings: offers.length < data.nodes.length
         ? ['Algumas ofertas foram descartadas por ausência de ID, nome, preço, comissão ou link HTTPS válido.']
         : [],
