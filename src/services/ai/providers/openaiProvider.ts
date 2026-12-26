@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { AIProvider, AIRequest } from '../aiProvider';
+import { safeAIProviderError } from './safeAIProviderError';
 
 export class OpenAIProvider implements AIProvider {
   readonly name = 'openai' as const;
@@ -68,7 +69,7 @@ export class OpenAIProvider implements AIProvider {
 
       return text;
     } catch (error: any) {
-      console.warn('[AI:OpenAI] request failed; details suppressed');
+      console.warn(`[AI:OpenAI] request failed (${safeAIProviderError(error)})`);
 
       return null;
     }
