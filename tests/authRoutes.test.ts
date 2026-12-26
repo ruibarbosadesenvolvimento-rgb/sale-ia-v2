@@ -12,6 +12,7 @@ describe('Admin authentication routes', () => {
   const protectedApp = express();
 
   beforeAll(() => {
+    app.set('trust proxy', true);
     app.use(express.json());
     app.use('/api', authRoutes);
     protectedApp.use(cookieParser());
@@ -87,4 +88,19 @@ describe('Admin authentication routes', () => {
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
   });
+  it('rate limits repeated admin login attempts and returns Retry-After', async () => {
+    process.env.SALE_IA_ADMIN_KEY = 'a-long-test-secret';
+    const responses = [];
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      responses.push(await request(app)
+        .post('/api/verify-key')
+        .set('X-Forwarded-For', '198.51.100.222')
+        .send({ key: 'a-long-test-secret' }));
+    }
+    expect(responses.slice(0, 10).every(response => response.status === 200)).toBe(true);
+    expect(responses[10].status).toBe(429);
+    expect(responses[10].body.error).toBe('RATE_LIMITED');
+    expect(Number(responses[10].headers['retry-after'])).toBeGreaterThan(0);
+  });
+
 });
