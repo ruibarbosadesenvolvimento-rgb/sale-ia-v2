@@ -1,4 +1,5 @@
 import { websiteProspectorService } from './prospecting/websiteProspectorService';
+import { businessProspectingManager } from './prospecting/providers/businessProspectingManager';
 
 export type HunterProspectingMode = 'WEBSITE_CLIENTS' | 'SEGMENT_REGION';
 
@@ -38,6 +39,10 @@ export class HunterProspectorService {
     const maxResults = Number.isFinite(requestedLimit)
       ? Math.min(100, Math.max(1, Math.floor(requestedLimit)))
       : 50;
+
+    if (!businessProspectingManager.getActiveProvider()) {
+      throw new Error('PROSPECTING_NOT_CONFIGURED');
+    }
 
     const search = await websiteProspectorService.searchProspects({
       region: region || city,
