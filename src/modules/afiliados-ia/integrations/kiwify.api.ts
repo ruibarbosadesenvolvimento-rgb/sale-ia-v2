@@ -1,9 +1,35 @@
 import axios from 'axios';
 
+type KiwifyProduct = {
+  id?: string | number;
+  name?: string;
+  price?: number | string;
+  commission_percentage?: number | string;
+  affiliate_link?: string;
+  image_url?: string;
+  temperature?: number | string;
+};
+
+function finiteNumber(value: unknown, fallback = 0): number {
+  if (value === null || value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function extractProducts(payload: unknown): KiwifyProduct[] {
+  if (Array.isArray(payload)) return payload as KiwifyProduct[];
+  if (!payload || typeof payload !== 'object') return [];
+  const value = (payload as { data?: unknown }).data;
+  if (Array.isArray(value)) return value as KiwifyProduct[];
+  if (value && typeof value === 'object' && Array.isArray((value as { data?: unknown }).data)) {
+    return (value as { data: KiwifyProduct[] }).data;
+  }
+  return [];
+}
+
 export class KiwifyAPI {
-  private baseURL = 'https://api.kiwify.com.br/v1';
-  // Usamos apenas o token de acesso direto gerado no painel
-  private token = process.env.KIWIFY_ACCESS_TOKEN || '';
+  private readonly baseURL = 'https://api.kiwify.com.br/v1';
+  private readonly token = process.env.KIWIFY_ACCESS_TOKEN || '';
 
   getAccessToken(): string {
     return this.token;
@@ -11,66 +37,67 @@ export class KiwifyAPI {
 
   async buscarProdutosAfiliados() {
     if (!this.token) {
-      console.log('[Kiwify] KIWIFY_ACCESS_TOKEN nao configurado no .env. Pulando busca.');
+      console.warn('[Kiwify] KIWIFY_ACCESS_TOKEN não configurado; busca não executada.');
       return [];
     }
 
     try {
-      console.log('[Kiwify] Buscando produtos com Token de Acesso...');
-      
       const response = await axios.get(this.baseURL + '/affiliates/products', {
         headers: {
-          'Authorization': 'Bearer ' + this.token,
+          Authorization: 'Bearer ' + this.token,
           'Content-Type': 'application/json'
         },
-        params: {
-          status: 'active',
-          limit: 50 // Aumentamos o limite para trazer mais opções
-        }
+        params: { status: 'active', limit: 50 },
+        timeout: 15000
       });
 
       const produtos = [];
-      const data = response.data.data || response.data;
+      for (const item of extractProducts(response.data)) {
+        if (!item || typeof item !== 'object') continue;
 
-      for (const item of data) {
-        const comissaoPercentual = item.commission_percentage || 0;
-        const preco = item.price || 0;
+        // IDs externos precisam vir do provedor; nunca fabricar um identificador com Date.now().
+        const produtoIdExterno = item.id === undefined || item.id === null ? '' : String(item.id).trim();
+        if (!produtoIdExterno) continue;
 
-        // Filtro inteligente: Comissao >= 30% e Preco >= 20 (mais flexivel para testar)
-        if (comissaoPercentual >= 30 && preco >= 20) {
-          let categoria = 'outros';
-          const nomeLower = (item.name || '').toLowerCase();
-          
-          if (nomeLower.includes('emagrec') || nomeLower.includes('saude') || nomeLower.includes('capsula') || nomeLower.includes('pele')) {
-            categoria = 'saude';
-          } else if (nomeLower.includes('renda') || nomeLower.includes('marketing') || nomeLower.includes('curso') || nomeLower.includes('trafego')) {
-            categoria = 'tecnologia';
-          } else if (nomeLower.includes('relacionamento') || nomeLower.includes('casal')) {
-            categoria = 'relacionamento';
-          }
+        const nome = typeof item.name === 'string' ? item.name.trim().slice(0, 200) : '';
+        if (!nome) continue;
 
-          produtos.push({
-            plataforma: 'kiwify',
-            produtoIdExterno: item.id ? String(item.id) : 'kiwify_' + Date.now(),
-            nome: item.name || 'Produto Kiwify',
-            categoria: categoria,
-            tipo: 'digital',
-            preco: preco,
-            comissaoPercentual: comissaoPercentual,
-            linkAfiliado: item.affiliate_link || '',
-            thumbnail: item.image_url || '',
-            temperatura: item.temperature || 50,
-            score: this.calcularScore(preco, comissaoPercentual, item.temperature || 50),
-            status: 'ativo'
-          });
+        const comissaoPercentual = finiteNumber(item.commission_percentage, -1);
+        const preco = finiteNumber(item.price, -1);
+        const temperatura = Math.max(0, Math.min(100, finiteNumber(item.temperature, 50)));
+        if (comissaoPercentual < 30 || comissaoPercentual > 100 || preco < 20) continue;
+
+        let categoria = 'outros';
+        const nomeLower = nome.toLowerCase();
+        if (nomeLower.includes('emagrec') || nomeLower.includes('saude') || nomeLower.includes('capsula') || nomeLower.includes('pele')) {
+          categoria = 'saude';
+        } else if (nomeLower.includes('renda') || nomeLower.includes('marketing') || nomeLower.includes('curso') || nomeLower.includes('trafego')) {
+          categoria = 'tecnologia';
+        } else if (nomeLower.includes('relacionamento') || nomeLower.includes('casal')) {
+          categoria = 'relacionamento';
         }
-      }
-      
-      console.log('[Kiwify] ' + produtos.length + ' produtos aprovados e salvos!');
-      return produtos;
 
+        produtos.push({
+          plataforma: 'kiwify',
+          produtoIdExterno,
+          nome,
+          categoria,
+          tipo: 'digital',
+          preco,
+          comissaoPercentual,
+          linkAfiliado: typeof item.affiliate_link === 'string' ? item.affiliate_link.trim() : '',
+          thumbnail: typeof item.image_url === 'string' ? item.image_url.trim() : '',
+          temperatura,
+          score: this.calcularScore(preco, comissaoPercentual, temperatura),
+          status: 'ativo'
+        });
+      }
+      return produtos;
     } catch (error: any) {
-      console.error('[Kiwify] Erro na API:', error.response?.data || error.message);
+      console.error('[Kiwify] Falha ao consultar API:', {
+        status: error?.response?.status || null,
+        code: typeof error?.code === 'string' ? error.code : 'KIWIFY_API_ERROR'
+      });
       return [];
     }
   }
