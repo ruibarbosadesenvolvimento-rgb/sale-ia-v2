@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import * as path from 'node:path';
+import { createHash } from 'node:crypto';
 import { AmazonExpertService } from './services/amazon-expert.service';
 import { PDFGeneratorService } from './services/pdf-generator.service';
 import { GeminiImageService } from './services/gemini-image.service';
@@ -175,19 +176,25 @@ export const importarCalendarioSocial = async (req: Request, res: Response) => {
   if (!workspaceId || !metadataLivro || typeof metadataLivro !== 'object' || Array.isArray(metadataLivro)) {
     return res.status(400).json({ sucesso: false, erro: 'WORKSPACE_AND_BOOK_METADATA_REQUIRED' });
   }
+  const bookTitle = text(metadataLivro.titulo, 200);
+  const bookTheme = text(metadataLivro.tema, 120);
+  if (!bookTitle || !bookTheme) return res.status(400).json({ sucesso: false, erro: 'BOOK_TITLE_AND_THEME_REQUIRED' });
+  const importKey = createHash('sha256').update(workspaceId + ':' + bookTitle.toLowerCase() + ':' + bookTheme.toLowerCase()).digest('hex');
   try {
     const workspace = await prisma.socialWorkspace.findUnique({ where: { id: workspaceId }, select: { id: true, active: true } });
     if (!workspace?.active) return res.status(404).json({ sucesso: false, erro: 'SOCIAL_WORKSPACE_NOT_FOUND' });
-    const calendar = socialPublisher.gerarCalendario30Dias(metadataLivro);
+    const previous = await prisma.socialPost.findFirst({ where: { workspaceId, metadata: { contains: importKey } }, select: { id: true } });
+    if (previous) return res.status(409).json({ sucesso: false, erro: 'FACTORY_EBOOK_CALENDAR_ALREADY_IMPORTED' });
+    const calendar = socialPublisher.gerarCalendario30Dias({ ...metadataLivro, titulo: bookTitle, tema: bookTheme });
     const rows = calendar.map(item => ({
       workspaceId,
       platform: item.dia % 2 === 0 ? 'TIKTOK' : 'INSTAGRAM',
       contentType: 'TEXT',
-      title: String(metadataLivro.titulo).trim().slice(0, 200),
+      title: bookTitle,
       caption: (item.hook + '\n\n' + item.legenda).slice(0, 5000),
       hashtags: item.hashtags,
       status: 'DRAFT',
-      metadata: JSON.stringify({ source: 'factory-ebook-calendar', bookTitle: String(metadataLivro.titulo).trim().slice(0, 200), bookTheme: String(metadataLivro.tema).trim().slice(0, 120), day: item.dia, suggestedPlatform: item.plataforma }),
+      metadata: JSON.stringify({ source: 'factory-ebook-calendar', importKey, bookTitle, bookTheme, day: item.dia, suggestedPlatform: item.plataforma }),
     }));
     const created = await prisma.socialPost.createMany({ data: rows });
     return res.status(201).json({ sucesso: true, criados: created.count, status: 'DRAFT', aviso: 'Os 30 conteúdos foram enviados como rascunhos. Revise mídia, formato e autorização antes de agendar ou publicar.' });
