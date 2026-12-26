@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { PrismaClient } from '@prisma/client';
 import * as path from 'node:path';
 import { AmazonExpertService } from './services/amazon-expert.service';
 import { PDFGeneratorService } from './services/pdf-generator.service';
@@ -6,6 +7,7 @@ import { GeminiImageService } from './services/gemini-image.service';
 import { AmazonUploadAssistant } from './services/amazon-upload.service';
 import { SocialPublisherService } from './services/social-publisher.service';
 
+const prisma = new PrismaClient();
 const amazonExpert = new AmazonExpertService();
 const pdfGenerator = new PDFGeneratorService();
 const geminiImage = new GeminiImageService();
@@ -164,6 +166,34 @@ export const gerarCalendarioSocial = async (req: Request, res: Response) => {
   } catch (error: unknown) {
     console.error('[Factory Ebook] Social calendar error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_SOCIAL_FAILED' });
+  }
+};
+
+export const importarCalendarioSocial = async (req: Request, res: Response) => {
+  const workspaceId = text(req.body?.workspaceId, 80);
+  const metadataLivro = req.body?.metadataLivro;
+  if (!workspaceId || !metadataLivro || typeof metadataLivro !== 'object' || Array.isArray(metadataLivro)) {
+    return res.status(400).json({ sucesso: false, erro: 'WORKSPACE_AND_BOOK_METADATA_REQUIRED' });
+  }
+  try {
+    const workspace = await prisma.socialWorkspace.findUnique({ where: { id: workspaceId }, select: { id: true, active: true } });
+    if (!workspace?.active) return res.status(404).json({ sucesso: false, erro: 'SOCIAL_WORKSPACE_NOT_FOUND' });
+    const calendar = socialPublisher.gerarCalendario30Dias(metadataLivro);
+    const rows = calendar.map(item => ({
+      workspaceId,
+      platform: item.dia % 2 === 0 ? 'TIKTOK' : 'INSTAGRAM',
+      contentType: 'TEXT',
+      title: String(metadataLivro.titulo).trim().slice(0, 200),
+      caption: (item.hook + '\\n\\n' + item.legenda).slice(0, 5000),
+      hashtags: item.hashtags,
+      status: 'DRAFT',
+      metadata: JSON.stringify({ source: 'factory-ebook-calendar', bookTitle: String(metadataLivro.titulo).trim().slice(0, 200), bookTheme: String(metadataLivro.tema).trim().slice(0, 120), day: item.dia, suggestedPlatform: item.plataforma }),
+    }));
+    const created = await prisma.socialPost.createMany({ data: rows });
+    return res.status(201).json({ sucesso: true, criados: created.count, status: 'DRAFT', aviso: 'Os 30 conteúdos foram enviados como rascunhos. Revise mídia, formato e autorização antes de agendar ou publicar.' });
+  } catch (error: unknown) {
+    console.error('[Factory Ebook] Social calendar import error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
+    return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_SOCIAL_IMPORT_FAILED' });
   }
 };
 
