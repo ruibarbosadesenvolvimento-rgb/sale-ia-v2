@@ -36,7 +36,7 @@ A Shopee informa validade de 4 horas para access token e 30 dias para refresh to
 - Somente leitura: `shop.get_shop_info` e `product.get_item_base_info`.
 - Não pesquisa catálogo público de outras lojas.
 - Não cria/atualiza anúncios, não sincroniza estoque/pedidos, não compra de fornecedores e não publica automaticamente.
-- A renovação em memória evita refresh concorrente dentro de uma instância; em implantação com múltiplas instâncias, habilite coordenação distribuída para evitar disputa pelo refresh token de uso único.
+- A renovação usa lock distribuído no banco (`SystemConfig`), com lease de 25 segundos, espera limitada e liberação por proprietário; isso coordena instâncias que compartilham o mesmo banco. Se a espera expirar, a API retorna `SHOPEE_SELLER_REFRESH_BUSY` e a operação pode ser repetida após alguns segundos.
 - A validade da autorização concedida pelo seller é independente da validade dos tokens e pode exigir reconexão após o prazo escolhido no consentimento.
 
 Consulte a documentação oficial atual da Shopee Open Platform e confirme as permissões do app antes de habilitar novas operações.

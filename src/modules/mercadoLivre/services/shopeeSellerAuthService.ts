@@ -8,6 +8,9 @@ const TOKEN_PATH = '/api/v2/auth/token/get';
 const REFRESH_PATH = '/api/v2/auth/access_token/get';
 const NETWORK_SLUG = 'shopee-seller-open-api';
 const STATE_TTL_MS = 5 * 60 * 1000;
+const REFRESH_LOCK_TTL_MS = 25_000;
+const REFRESH_WAIT_MS = 20_000;
+const REFRESH_POLL_MS = 250;
 
 type StoredTokens = {
   partnerId: number;
@@ -164,21 +167,75 @@ export const shopeeSellerAuthService = {
     const pending = refreshes.get(key);
     if (pending) return pending;
     const task = (async () => {
-      const payload = await postSigned(REFRESH_PATH, {
-        refresh_token: current.refreshToken,
-        shop_id: current.shopId,
-      }, current.refreshToken, current.shopId);
-      const accessToken = typeof payload.access_token === 'string' ? payload.access_token : '';
-      const refreshToken = typeof payload.refresh_token === 'string' ? payload.refresh_token : '';
-      const expiresIn = Number(payload.expire_in);
-      if (!accessToken || !refreshToken || !Number.isFinite(expiresIn) || expiresIn <= 0) {
-        throw new Error('SHOPEE_SELLER_REFRESH_TOKEN_INVALID');
+      const lockKey = 'shopee.oauth.refresh.' + current.shopId;
+      const lockToken = crypto.randomBytes(24).toString('hex');
+      const lockDeadline = Date.now() + REFRESH_WAIT_MS;
+      let acquired = false;
+
+      while (!acquired && Date.now() < lockDeadline) {
+        try {
+          await prisma.systemConfig.create({
+            data: {
+              key: lockKey,
+              value: JSON.stringify({ token: lockToken, expiresAt: Date.now() + REFRESH_LOCK_TTL_MS }),
+              description: 'Shopee Seller distributed refresh-token lock.',
+            },
+          });
+          acquired = true;
+        } catch (error) {
+          const existing = await prisma.systemConfig.findUnique({ where: { key: lockKey } });
+          if (existing) {
+            let expiresAt = 0;
+            try { expiresAt = Number(JSON.parse(existing.value).expiresAt); } catch { expiresAt = 0; }
+            if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
+              const claimed = await prisma.systemConfig.updateMany({
+                where: { key: lockKey, value: existing.value },
+                data: {
+                  value: JSON.stringify({ token: lockToken, expiresAt: Date.now() + REFRESH_LOCK_TTL_MS }),
+                  description: 'Shopee Seller distributed refresh-token lock.',
+                },
+              });
+              acquired = claimed.count === 1;
+            }
+          } else if (!(error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === 'P2002')) {
+            throw new Error('SHOPEE_SELLER_REFRESH_LOCK_UNAVAILABLE');
+          }
+          if (!acquired) await new Promise((resolve) => setTimeout(resolve, REFRESH_POLL_MS));
+        }
       }
-      return saveTokens({
-        ...current, accessToken, refreshToken,
-        accessTokenExpiresAt: Date.now() + expiresIn * 1000,
-        refreshTokenExpiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-      });
+      if (!acquired) throw new Error('SHOPEE_SELLER_REFRESH_BUSY');
+
+      try {
+        // Another server may have refreshed while this instance waited for the lock.
+        const latest = await loadTokens();
+        if (latest.accessTokenExpiresAt > Date.now() + 60_000) return latest;
+        if (latest.refreshTokenExpiresAt <= Date.now() + 60_000) {
+          throw new Error('SHOPEE_SELLER_REAUTHORIZATION_REQUIRED');
+        }
+        const payload = await postSigned(REFRESH_PATH, {
+          refresh_token: latest.refreshToken,
+          shop_id: latest.shopId,
+        }, latest.refreshToken, latest.shopId);
+        const accessToken = typeof payload.access_token === 'string' ? payload.access_token : '';
+        const refreshToken = typeof payload.refresh_token === 'string' ? payload.refresh_token : '';
+        const expiresIn = Number(payload.expire_in);
+        if (!accessToken || !refreshToken || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+          throw new Error('SHOPEE_SELLER_REFRESH_TOKEN_INVALID');
+        }
+        return saveTokens({
+          ...latest, accessToken, refreshToken,
+          accessTokenExpiresAt: Date.now() + expiresIn * 1000,
+          refreshTokenExpiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+        });
+      } finally {
+        await prisma.systemConfig.deleteMany({ where: { key: lockKey, value: JSON.stringify({ token: lockToken, expiresAt: Date.now() + REFRESH_LOCK_TTL_MS }) } }).catch(() => undefined);
+        const held = await prisma.systemConfig.findUnique({ where: { key: lockKey } }).catch(() => null);
+        if (held) {
+          let owner = '';
+          try { owner = JSON.parse(held.value).token || ''; } catch { owner = ''; }
+          if (owner === lockToken) await prisma.systemConfig.deleteMany({ where: { key: lockKey, value: held.value } }).catch(() => undefined);
+        }
+      }
     })();
     refreshes.set(key, task);
     try { return await task; }

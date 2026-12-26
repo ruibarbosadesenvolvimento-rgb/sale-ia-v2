@@ -11,6 +11,10 @@ jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
       create: jest.fn(async ({ data }: any) => { mockState.set(data.key, data.value); return data; }),
       findUnique: jest.fn(async ({ where }: any) => mockState.has(where.key) ? { key: where.key, value: mockState.get(where.key) } : null),
       findMany: jest.fn(async () => Array.from(mockState.entries()).map(([key, value]) => ({ key, value }))),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        if (mockState.get(where.key) !== where.value) return { count: 0 };
+        mockState.set(where.key, data.value); return { count: 1 };
+      }),
       deleteMany: jest.fn(async ({ where }: any) => {
         if (mockState.get(where.key) !== where.value) return { count: 0 };
         mockState.delete(where.key); return { count: 1 };
@@ -93,6 +97,7 @@ describe('Shopee Seller OAuth and token rotation', () => {
     expect(result.refreshToken).toBe('new-refresh');
     expect(mockStored.value.accessToken).toBe('new-access');
     expect(mockStored.value.refreshToken).toBe('new-refresh');
+    expect(Array.from(mockState.keys()).some((key) => key.startsWith('shopee.oauth.refresh.'))).toBe(false);
     const [requestUrl] = fetchMock.mock.calls[0];
     expect(new URL(String(requestUrl)).pathname).toBe('/api/v2/auth/access_token/get');
   });
