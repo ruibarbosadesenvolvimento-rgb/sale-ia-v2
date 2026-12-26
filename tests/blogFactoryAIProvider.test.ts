@@ -89,6 +89,7 @@ describe('Blog Factory AI provider integration', () => {
   it('fails before RSS discovery when automation requests AI but no provider is available', async () => {
     process.env.BLOG_FACTORY_AI_ENABLED = 'true';
     (aiProviderManager.getAvailableProviders as jest.Mock).mockReturnValue([]);
+    (prisma.blogFactoryTopic.findMany as jest.Mock).mockResolvedValue([]);
     const discover = jest.spyOn(service, 'discoverTrends').mockResolvedValue({ discovered: 0, feedsChecked: 0, failures: [] } as any);
 
     await expect(service.runAutomationCycle()).rejects.toThrow('AI_PROVIDER_NOT_CONFIGURED');
