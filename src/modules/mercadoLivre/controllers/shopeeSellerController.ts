@@ -11,7 +11,11 @@ function statusFor(code: string): number {
 
 function sendError(res: Response, error: unknown) {
   const code = error instanceof Error ? error.message : 'SHOPEE_SELLER_REQUEST_FAILED';
-  return res.status(statusFor(code)).json({ success: false, error: code });
+  const requestId = error && typeof error === 'object' && 'requestId' in error &&
+    typeof (error as { requestId?: unknown }).requestId === 'string'
+      ? (error as { requestId: string }).requestId.slice(0, 160)
+      : undefined;
+  return res.status(statusFor(code)).json({ success: false, error: code, requestId });
 }
 
 export const shopeeSellerController = {
