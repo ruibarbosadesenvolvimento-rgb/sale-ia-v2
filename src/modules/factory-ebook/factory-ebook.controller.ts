@@ -43,7 +43,7 @@ export const gerarLivroPDF = async (req: Request, res: Response) => {
     const titulo = text((config as any).titulo, 200);
     const tema = text((config as any).tema, 120);
     if (!titulo || !tema) return res.status(400).json({ sucesso: false, erro: 'Titulo e tema obrigatorios' });
-    const result = await pdfGenerator.gerarLivroColorir({ ...(config as any), titulo, tema });
+    const result: any = await pdfGenerator.gerarLivroColorir({ ...(config as any), titulo, tema });
     return result?.sucesso ? res.json(result) : res.status(422).json(result);
   } catch (error: unknown) {
     console.error('[Factory Ebook] PDF error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
