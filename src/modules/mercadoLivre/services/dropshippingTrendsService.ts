@@ -142,9 +142,25 @@ export async function listMercadoLivreTrendHistory(input: {
 }
 
 export async function compareLatestMercadoLivreTrendRuns(categoryId?: string | null) {
+  const account = await prisma.mercadoLivreAccount.findFirst({
+    where: { isActive: true },
+    orderBy: { updatedAt: 'desc' },
+    select: { siteId: true },
+  });
+  if (!account) {
+    return {
+      available: false,
+      message: 'Nenhuma conta Mercado Livre ativa está conectada.',
+      currentRunId: null,
+      previousRunId: null,
+      changes: [],
+    };
+  }
+
+  const siteId = account.siteId || 'MLB';
   const runs = await prisma.dropshippingTrendRun.findMany({
     where: {
-      siteId: 'MLB',
+      siteId,
       categoryId: categoryId || null,
       status: 'COMPLETED',
     },
