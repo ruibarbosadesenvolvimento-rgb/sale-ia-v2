@@ -1493,7 +1493,19 @@ export function getDropshippingProviderReadiness(_req: Request, res: Response): 
         configuredCredentialCount: shopeeConfigured.length,
         requiredCredentialCount: shopeeCredentials.length,
         missingConfiguration: shopeeCredentials.filter((key) => !shopeeConfigured.includes(key)),
-        status: 'OFFICIAL_ADAPTER_NOT_IMPLEMENTED',
+        status: 'SELLER_OPEN_PLATFORM_ADAPTER_NOT_IMPLEMENTED',
+      },
+      shopeeAffiliate: {
+        integrationImplemented: true,
+        catalogSearchAvailable: true,
+        apiCredentialsConfigured: Boolean(
+          process.env.SHOPEE_AFFILIATE_APP_ID?.trim() && process.env.SHOPEE_AFFILIATE_SECRET?.trim()
+        ),
+        requiredConfiguration: ['SHOPEE_AFFILIATE_APP_ID', 'SHOPEE_AFFILIATE_SECRET'],
+        status: process.env.SHOPEE_AFFILIATE_APP_ID?.trim() && process.env.SHOPEE_AFFILIATE_SECRET?.trim()
+          ? 'READY_TO_TEST'
+          : 'NOT_CONFIGURED',
+        note: 'API de afiliados para pesquisa de ofertas; não administra anúncios, estoque ou pedidos de uma loja.',
       },
       suppliers: {
         automatedExternalDiscovery: false,
