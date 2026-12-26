@@ -35,6 +35,7 @@ describe('Blog Factory AI provider integration', () => {
       { name: 'openai', available: false, model: 'gpt-4o-mini', enabled: true },
     ]);
     (prisma.blogFactoryTopic.count as jest.Mock).mockResolvedValue(4);
+    (prisma.blogFactoryTopic.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.blogFactoryArticle.count as jest.Mock).mockResolvedValue(2);
     (prisma.blogFactoryTopic.findUnique as jest.Mock).mockResolvedValue({
       id: 'topic-1', title: 'Tema de teste', summary: 'Resumo factual', sourceUrl: 'https://source.example.test/story', status: 'DISCOVERED',
