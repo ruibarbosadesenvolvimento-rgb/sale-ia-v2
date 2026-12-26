@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { createSocialAuthorizationUrl, socialOAuthConfigurationStatus } from './social-media-factory.oauth';
 import { publishQueuedSocialPost } from './social-media-factory.service';
 import { isVideoRendererAvailable } from './social-media-factory.automation';
+import { getSocialPublisher } from './publisher.registry';
 import socialPostingRoutes from './posting.routes';
 
 const router = Router();
@@ -50,7 +51,10 @@ router.get('/status', async (_req, res) => {
   ]);
   res.json({
     module: 'Social Media Factory IA', status: 'READY_FOR_CONFIGURATION',
-    platforms: PLATFORMS.map(platform => ({ platform, publishing: 'REQUIRES_OAUTH_AND_PROVIDER_ADAPTER' })),
+    platforms: PLATFORMS.map(platform => {
+      const adapter = getSocialPublisher(platform);
+      return { platform, adapter: adapter?.integration || 'REQUIRED', oauthRequired: true };
+    }),
     metrics: { workspaces, posts, scheduled, published, failed, deliveryUnknown, completedAutomationRuns },
     aiConfigured: aiProviderManager.getAvailableProviders().some(provider => provider.available),
     aiProviders: aiProviderManager.getAvailableProviders(),
