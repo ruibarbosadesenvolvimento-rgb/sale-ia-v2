@@ -251,7 +251,7 @@ router.post('/jobs/:jobId/approve', async (req, res) => {
   if (!ENGINE_ENABLED()) return res.status(503).json({ error: 'ENGINE_DISABLED' });
   try {
     const approvedBy = String(req.body?.approvedBy || req.header('x-approver-name') || '').trim();
-    return res.json({ job: await approvePostingJob(req.params.jobId, approvedBy) });
+    return res.json({ job: await approvePostingJob(req.params.jobId, approvedBy, { tiktokConsent: req.body?.tiktokConsent === true }) });
   } catch (error) { return sendError(res, error); }
 });
 
