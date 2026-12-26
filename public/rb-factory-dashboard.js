@@ -210,6 +210,7 @@
         summary +
         (leadRows ? '<br><br><b>Leads encontrados:</b><ul>' + leadRows + '</ul>' : '') +
         (failures ? '<br><b>Atenção:</b> ' + escapeHtml(failures) + ' nichos tiveram falha parcial.' : '') +
+        (result.truncated ? '<br><b>Limite do provedor:</b> esta consulta retornou ' + escapeHtml(result.appliedLimit) + ' resultados, embora você tenha solicitado ' + escapeHtml(result.requestedLimit) + '. O provedor limita cada consulta a ' + escapeHtml(result.providerLimit) + ' resultados.' : '') +
         '<br><br>Os registros foram salvos no banco do SALE-IA.';
       toast('Hunter Prospector concluiu a pesquisa');
       await refreshAll();
