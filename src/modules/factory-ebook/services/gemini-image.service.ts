@@ -6,7 +6,7 @@ export class GeminiImageService {
   private apiKey = process.env.GEMINI_API_KEY || '';
   private baseURL = 'https://generativelanguage.googleapis.com/v1';
 
-  async gerarImagemUnica(prompt: string, fileName: string) {
+  async gerarImagemUnica(prompt: string, fileName: string, kind: 'image' | 'cover' = 'image') {
     const cleanPrompt = typeof prompt === 'string' ? prompt.trim().slice(0, 2000) : '';
     const cleanFileName = typeof fileName === 'string'
       ? fileName.trim().replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 180)
@@ -17,7 +17,9 @@ export class GeminiImageService {
     if (!this.apiKey) return { sucesso: false, erro: 'GEMINI_API_KEY não configurada no .env' };
 
     try {
-      const promptOtimizado = cleanPrompt + ', black and white line art, coloring book page style, white background, no shading, high quality, vector style';
+      const promptOtimizado = kind === 'cover'
+        ? cleanPrompt + ', full-colour front cover illustration for a printed book, professional publishing artwork, portrait composition, strong focal point, no text, no letters, no logo, no watermark'
+        : cleanPrompt + ', black and white line art, coloring book page style, white background, no shading, high quality, vector style';
       const response = await axios.post(
         this.baseURL + '/models/gemini-2.5-flash-image:generateContent',
         {
@@ -43,7 +45,7 @@ export class GeminiImageService {
 
       const base64 = imagePart?.inlineData?.data;
       if (typeof base64 === 'string' && base64.length > 0) {
-        const baseDir = path.resolve(process.cwd(), 'output', 'factory-ebook', 'imagens');
+        const baseDir = path.resolve(process.cwd(), 'output', 'factory-ebook', kind === 'cover' ? 'capas' : 'imagens');
         fs.mkdirSync(baseDir, { recursive: true });
 
         const safeFileName = cleanFileName.replace(/\.\.+/g, '.');
