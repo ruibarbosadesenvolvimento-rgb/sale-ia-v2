@@ -33,7 +33,8 @@ export const contentFactoryController = {
       const results = await generateContentForAllActiveProducts();
       const failures = results.filter(result => !result.success).length;
       return res.json({
-        sucesso: true,
+        sucesso: failures === 0,
+        parcial: failures > 0 && failures < results.length,
         dados: results,
         total: results.length,
         falhas: failures,
