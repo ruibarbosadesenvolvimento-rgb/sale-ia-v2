@@ -27,6 +27,26 @@ describe('Dropshipping research provenance contracts', () => {
     })).toHaveLength(3);
   });
 
+  test('rejects credential-bearing, localhost, and oversized provenance URLs', () => {
+    expect(validateEvidence({ ...evidence, sourceUrl: 'https://user:pass@example.com/catalog' }))
+      .toContain('sourceUrl não pode conter credenciais');
+    expect(validateEvidence({ ...evidence, sourceUrl: 'http://localhost/internal' }))
+      .toContain('sourceUrl não pode apontar para localhost');
+    expect(validateEvidence({ ...evidence, sourceUrl: 'https://example.com/' + 'a'.repeat(2050) }))
+      .toContain('sourceUrl excede 2048 caracteres');
+  });
+
+  test('bounds evidence labels and free-text values before persistence', () => {
+    expect(validateEvidence({ ...evidence, sourceName: 'x'.repeat(201) }))
+      .toContain('sourceName excede 200 caracteres');
+    expect(validateEvidence({ ...evidence, field: 'x'.repeat(101) }))
+      .toContain('field excede 100 caracteres');
+    expect(validateEvidence({ ...evidence, notes: 'x'.repeat(2001) }))
+      .toContain('notes excede 2000 caracteres');
+    expect(validateEvidence({ ...evidence, value: 'x'.repeat(2001) }))
+      .toContain('value excede 2000 caracteres');
+  });
+
   test('does not accept a supplier for validation without national shipping and evidence', () => {
     const result = assessSupplierCandidate({
       name: 'Fornecedor teste', country: 'BR', shipsFromBrazil: false,
