@@ -67,6 +67,7 @@ describe('Shopee Affiliate Open API adapter', () => {
     });
     expect(result.offers[0]).not.toHaveProperty('salesForecast');
     expect(result.warnings).toHaveLength(1);
+    expect(result.discardedCount).toBe(1);
   });
 
   it('fails closed when credentials are missing', async () => {
