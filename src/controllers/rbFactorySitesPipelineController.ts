@@ -12,19 +12,29 @@ const prisma = new PrismaClient();
 export const rbFactorySitesPipelineController = {
   async start(req: Request, res: Response) {
     try {
-      const city = String(req.body?.city || '').trim();
-      const segment = String(req.body?.segment || '').trim();
-      const state = String(req.body?.state || 'MG').trim();
+      const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+      const segment = typeof req.body?.segment === 'string' ? req.body.segment.trim() : '';
+      const state = typeof req.body?.state === 'string' ? req.body.state.trim().toUpperCase() : 'MG';
       if (!city || !segment) {
         return res.status(400).json({ success: false, error: 'CITY_AND_SEGMENT_REQUIRED' });
       }
+      if (city.length > 100 || segment.length > 80 || !/^[A-Z]{2}$/.test(state) ||
+          /[\u0000-\u001f\u007f]/.test(city) || /[\u0000-\u001f\u007f]/.test(segment)) {
+        return res.status(400).json({ success: false, error: 'INVALID_PROSPECT_SEARCH_INPUT' });
+      }
+
+      const requestedLimit = req.body?.maxResults === undefined ? 30 : Number(req.body.maxResults);
+      if (!Number.isFinite(requestedLimit)) {
+        return res.status(400).json({ success: false, error: 'INVALID_MAX_RESULTS' });
+      }
+      const maxResults = Math.min(Math.max(Math.trunc(requestedLimit), 5), 50);
 
       const search = await websiteProspectorService.searchProspects({
         city,
         region: city,
         state,
         niche: segment,
-        maxResults: Math.min(Math.max(Number(req.body?.maxResults) || 30, 5), 50),
+        maxResults,
       });
 
       const prospects = await prisma.websiteProspect.findMany({

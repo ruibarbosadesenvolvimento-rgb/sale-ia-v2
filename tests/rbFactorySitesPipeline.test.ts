@@ -263,4 +263,44 @@ describe('RB Factory Sites production flow', () => {
     }));
   });
 
+
+  it('rejects oversized or malformed city, segment and state before prospecting', async () => {
+    const cases = [
+      { city: 'A'.repeat(101), segment: 'pizzaria', state: 'MG' },
+      { city: 'Poços de Caldas', segment: 'B'.repeat(81), state: 'MG' },
+      { city: 'Poços de Caldas', segment: 'pizzaria', state: 'MG1' },
+      { city: 'Poços\n de Caldas', segment: 'pizzaria', state: 'MG' },
+    ];
+    for (const body of cases) {
+      const res = response();
+      await rbFactorySitesPipelineController.start({ body } as any, res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'INVALID_PROSPECT_SEARCH_INPUT' });
+    }
+    expect(websiteProspectorService.searchProspects).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-finite result limits and clamps valid limits to the supported range', async () => {
+    const invalid = response();
+    await rbFactorySitesPipelineController.start({
+      body: { city: 'Poços de Caldas', segment: 'pizzaria', maxResults: 'not-a-number' },
+    } as any, invalid);
+    expect(invalid.status).toHaveBeenCalledWith(400);
+    expect(invalid.json).toHaveBeenCalledWith({ success: false, error: 'INVALID_MAX_RESULTS' });
+    expect(websiteProspectorService.searchProspects).not.toHaveBeenCalled();
+
+    (websiteProspectorService.searchProspects as jest.Mock).mockResolvedValue({
+      searchId: 'search-clamped', totalFound: 0, totalQualified: 0,
+    });
+    mockDb.websiteProspect.findMany.mockResolvedValue([]);
+    const valid = response();
+    await rbFactorySitesPipelineController.start({
+      body: { city: 'Poços de Caldas', segment: 'pizzaria', state: 'mg', maxResults: 500 },
+    } as any, valid);
+    expect(websiteProspectorService.searchProspects).toHaveBeenCalledWith(expect.objectContaining({
+      state: 'MG', maxResults: 50,
+    }));
+    expect(valid.status).toHaveBeenCalledWith(200);
+  });
+
 });
