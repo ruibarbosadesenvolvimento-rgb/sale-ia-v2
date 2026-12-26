@@ -23,11 +23,13 @@ describe('Blog Factory AI provider integration', () => {
   const service = new BlogFactoryService();
   const originalFeeds = process.env.BLOG_FACTORY_FEEDS;
   const originalOpenAIKey = process.env.OPENAI_API_KEY;
+  const originalAIEnabled = process.env.BLOG_FACTORY_AI_ENABLED;
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.BLOG_FACTORY_FEEDS = 'https://feeds.example.test/rss.xml';
     delete process.env.OPENAI_API_KEY;
+    delete process.env.BLOG_FACTORY_AI_ENABLED;
     (aiProviderManager.getAvailableProviders as jest.Mock).mockReturnValue([
       { name: 'gemini', available: true, model: 'gemini-3.8-flash', enabled: true },
       { name: 'openai', available: false, model: 'gpt-4o-mini', enabled: true },
@@ -47,6 +49,7 @@ describe('Blog Factory AI provider integration', () => {
   afterAll(() => {
     if (originalFeeds === undefined) delete process.env.BLOG_FACTORY_FEEDS; else process.env.BLOG_FACTORY_FEEDS = originalFeeds;
     if (originalOpenAIKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = originalOpenAIKey;
+    if (originalAIEnabled === undefined) delete process.env.BLOG_FACTORY_AI_ENABLED; else process.env.BLOG_FACTORY_AI_ENABLED = originalAIEnabled;
   });
 
   it('parses plain, fenced and prose-wrapped JSON including escaped quotes', () => {
@@ -80,6 +83,17 @@ describe('Blog Factory AI provider integration', () => {
     expect(prisma.blogFactoryTopic.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'topic-1' }, data: { status: 'ARTICLE_CREATED' },
     }));
+  });
+
+  it('fails before RSS discovery when automation requests AI but no provider is available', async () => {
+    process.env.BLOG_FACTORY_AI_ENABLED = 'true';
+    (aiProviderManager.getAvailableProviders as jest.Mock).mockReturnValue([]);
+    const discover = jest.spyOn(service, 'discoverTrends').mockResolvedValue({ discovered: 0, feedsChecked: 0, failures: [] } as any);
+
+    await expect(service.runAutomationCycle()).rejects.toThrow('AI_PROVIDER_NOT_CONFIGURED');
+
+    expect(discover).not.toHaveBeenCalled();
+    discover.mockRestore();
   });
 
   it('restores the topic when no AI provider can generate content', async () => {
