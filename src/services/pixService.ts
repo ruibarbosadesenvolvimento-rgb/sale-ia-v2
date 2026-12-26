@@ -37,7 +37,7 @@ export function generatePixPayload({ key, name, city, amount, txId = "***" }: Pi
   const cleanCity = normalizeAscii(typeof city === "string" ? city : "").slice(0, 15);
   const cleanTxId = typeof txId === "string" ? txId.trim() : "";
 
-  if (!cleanKey || !/^[\\x20-\\x7E]+$/.test(cleanKey) || Buffer.byteLength(cleanKey, "utf8") > 77) {
+  if (!cleanKey || !/^[\x20-\x7E]+$/.test(cleanKey) || Buffer.byteLength(cleanKey, "utf8") > 77) {
     throw new Error("PIX_KEY_INVALID");
   }
   if (!cleanName || !cleanCity) throw new Error("PIX_RECEIVER_INVALID");
