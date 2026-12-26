@@ -17,6 +17,10 @@
 - Banco de dados e migrations Prisma aplicadas para a integração com Social Media Factory.
 - Diretório `output/factory-ebook` precisa ser gravável pelo processo do backend; imagens ficam em `imagens` e capas fornecidas em `capas`.
 
+## Pré-verificação
+
+Consulte `GET /status` (com autenticação administrativa) para verificar banco de dados, permissão de escrita, configuração Gemini e capacidades disponíveis. O endpoint nunca retorna segredos. `directKdpUpload: false` indica que o módulo prepara metadados, mas não publica diretamente na Amazon.
+
 ## Fluxo
 
 1. Analisar nicho e revisar sugestões, lembrando que tendências locais não são dados atuais de vendas.
