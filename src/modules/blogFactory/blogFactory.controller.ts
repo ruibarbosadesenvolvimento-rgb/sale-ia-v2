@@ -21,6 +21,10 @@ function fail(res: Response, error: unknown) {
     message.startsWith('TOPIC_ALREADY') ||
     message.startsWith('TOPIC_GENERATION_IN_PROGRESS') ||
     message.startsWith('ARTICLE_PUBLISH_IN_PROGRESS') ||
+    message.startsWith('ARTICLE_LIVE_PUBLISH_IN_PROGRESS') ||
+    message.startsWith('ARTICLE_ALREADY_PUBLISHED') ||
+    message === 'WORDPRESS_DRAFT_REQUIRED' ||
+    message === 'WORDPRESS_POST_NOT_DRAFT' ||
     message === 'WORDPRESS_SLUG_ALREADY_USED' ||
     message === 'NO_VALID_FIELDS'
   ) status = 409;
@@ -76,6 +80,10 @@ export async function updateDraft(req: Request, res: Response) {
 export async function approveArticle(req: Request, res: Response) {
   if (!authorized(req, res)) return;
   try { return res.json({ success: true, item: await service.approveArticle(req.params.id) }); } catch (e) { return fail(res, e); }
+}
+export async function publishLive(req: Request, res: Response) {
+  if (!authorized(req, res)) return;
+  try { return res.json({ success: true, item: await service.publishArticleLive(req.params.id) }); } catch (e) { return fail(res, e); }
 }
 export async function publish(req: Request, res: Response) {
   if (!authorized(req, res)) return;

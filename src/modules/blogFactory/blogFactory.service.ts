@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { isIP } from 'node:net';
 import { prisma } from '../mercadoLivre/lib/prisma';
 import { aiProviderManager } from '../../services/ai/aiProviderManager';
-import { sendWordPressDraft } from './wordpressPublisher';
+import { sendWordPressDraft, publishWordPressPost } from './wordpressPublisher';
 const MAX_FEEDS = 20;
 const ARTICLE_MIN_LENGTH = 500;
 
@@ -119,11 +119,12 @@ export function parseGeneratedArticle(raw: string): {title?: string; excerpt?: s
 
 export class BlogFactoryService {
   async getStatus() {
-    const [topics, drafts, approved, sent] = await Promise.all([
+    const [topics, drafts, approved, sent, published] = await Promise.all([
       prisma.blogFactoryTopic.count(),
       prisma.blogFactoryArticle.count({ where: { status: 'DRAFT' } }),
       prisma.blogFactoryArticle.count({ where: { status: 'APPROVED' } }),
-      prisma.blogFactoryArticle.count({ where: { status: 'SENT_TO_WORDPRESS_DRAFT' } })
+      prisma.blogFactoryArticle.count({ where: { status: 'SENT_TO_WORDPRESS_DRAFT' } }),
+      prisma.blogFactoryArticle.count({ where: { status: 'PUBLISHED' } })
     ]);
     const availableProviders = aiProviderManager.getAvailableProviders().filter(provider => provider.available);
     const feeds = configuredFeeds();
@@ -135,7 +136,7 @@ export class BlogFactoryService {
       aiProviders: availableProviders.map(({ name, model }) => ({ name, model })),
       wordpressConfigured: Boolean(process.env.BLOG_FACTORY_WORDPRESS_URL && process.env.BLOG_FACTORY_WORDPRESS_USERNAME && process.env.BLOG_FACTORY_WORDPRESS_APP_PASSWORD),
       feedsConfigured: feeds.length,
-      counts: { topics, drafts, approved, sentToWordPressDraft: sent }
+      counts: { topics, drafts, approved, sentToWordPressDraft: sent, published }
     };
   }
 
@@ -327,6 +328,40 @@ export class BlogFactoryService {
     }
   }
 
+  async publishArticleLive(id: string) {
+    const article = await prisma.blogFactoryArticle.findUnique({ where: { id } });
+    if (!article) throw new Error('ARTICLE_NOT_FOUND');
+    if (article.status === 'PUBLISHED') throw new Error('ARTICLE_ALREADY_PUBLISHED');
+    if (article.status !== 'SENT_TO_WORDPRESS_DRAFT' || !article.wordpressPostId) {
+      throw new Error('WORDPRESS_DRAFT_REQUIRED');
+    }
+
+    const claim = await prisma.blogFactoryArticle.updateMany({
+      where: { id, status: 'SENT_TO_WORDPRESS_DRAFT', wordpressPostId: article.wordpressPostId },
+      data: { status: 'PUBLISHING_TO_WORDPRESS_LIVE' },
+    });
+    if (claim.count !== 1) throw new Error('ARTICLE_LIVE_PUBLISH_IN_PROGRESS');
+
+    try {
+      const published = await publishWordPressPost(article.wordpressPostId);
+      return await prisma.blogFactoryArticle.update({
+        where: { id },
+        data: {
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          wordpressLink: published.link || article.wordpressLink,
+          qualityNotes: JSON.stringify(['Publicação pública confirmada pelo WordPress.', 'WordPress post ID: ' + published.id, published.link || '']),
+        },
+      });
+    } catch (error) {
+      await prisma.blogFactoryArticle.updateMany({
+        where: { id, status: 'PUBLISHING_TO_WORDPRESS_LIVE', wordpressPostId: article.wordpressPostId },
+        data: { status: 'SENT_TO_WORDPRESS_DRAFT' },
+      });
+      throw error;
+    }
+  }
+
   async runAutomationCycle() {
     const staleBefore = new Date(Date.now() - 30 * 60 * 1000);
     const staleTopics = await prisma.blogFactoryTopic.findMany({
@@ -372,4 +407,5 @@ export const updateDraft = (id: string, input: { title?: string; excerpt?: strin
   blogFactoryService.updateDraft(id, input);
 export const approveArticle = (id: string) => blogFactoryService.approveArticle(id);
 export const publishArticle = (id: string) => blogFactoryService.publishArticle(id);
+export const publishArticleLive = (id: string) => blogFactoryService.publishArticleLive(id);
 export const runAutomationCycle = () => blogFactoryService.runAutomationCycle();

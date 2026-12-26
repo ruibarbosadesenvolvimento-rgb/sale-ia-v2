@@ -7,10 +7,10 @@
 <header><h1 style="margin:0">Blog Factory IA</h1><p class="muted" style="margin:4px 0">Radar editorial · artigos originais · revisão humana · WordPress em rascunho</p></header>
 <main>
 <section><h2>Conexão administrativa</h2><p class="muted">Informe a chave administrativa do Sale-IA. Ela fica somente na memória desta página durante a sessão.</p><div class="row"><input id="key" type="password" autocomplete="current-password" placeholder="SALE_IA_ADMIN_KEY"><button id="connect">Conectar</button></div><p id="message" class="message">Desconectado</p></section>
-<div class="metrics"><div class="metric">Pautas<div id="topicsN" class="num">—</div></div><div class="metric">Rascunhos/revisão<div id="draftsN" class="num">—</div></div><div class="metric">Rascunhos WordPress<div id="cmsN" class="num">—</div></div><div class="metric">Aprovados<div id="publishedN" class="num">—</div></div></div>
+<div class="metrics"><div class="metric">Pautas<div id="topicsN" class="num">—</div></div><div class="metric">Rascunhos/revisão<div id="draftsN" class="num">—</div></div><div class="metric">Rascunhos WordPress<div id="cmsN" class="num">—</div></div><div class="metric">Aprovados<div id="publishedN" class="num">—</div></div><div class="metric">Publicados<div id="publishedPublicN" class="num">—</div></div></div>
 <section><div class="row"><h2>Radar de pautas</h2><button id="research">Pesquisar feeds</button><button id="cycle">Executar ciclo IA</button><button id="refresh">Atualizar</button></div><p class="muted">A prioridade é uma heurística de recência, não uma medição real de viralização. O sistema usa títulos/resumos dos feeds como ponto de partida, não copia artigos completos.</p><div id="topics"></div></section>
 <section><h2>Artigos e revisão editorial</h2><div id="articles"></div></section>
-<section><h2>Configuração no servidor</h2><ul><li><code>BLOG_FACTORY_AUTORUN_ENABLED=true</code> ativa a rotina periódica.</li><li><code>BLOG_FACTORY_AI_ENABLED=true</code> habilita geração de rascunhos por IA.</li><li><code>BLOG_FACTORY_FEEDS</code>: URLs RSS/Atom separadas por vírgula; <code>OPENAI_API_KEY</code> e opcionalmente <code>BLOG_FACTORY_AI_MODEL</code>.</li><li>WordPress: <code>BLOG_FACTORY_WORDPRESS_URL</code>, <code>BLOG_FACTORY_WORDPRESS_USERNAME</code> e <code>BLOG_FACTORY_WORDPRESS_APP_PASSWORD</code>.</li><li>O envio externo exige aprovação explícita do artigo e cria apenas um rascunho WordPress; a publicação pública não é automática.</li></ul></section>
+<section><h2>Configuração no servidor</h2><ul><li><code>BLOG_FACTORY_AUTORUN_ENABLED=true</code> ativa a rotina periódica.</li><li><code>BLOG_FACTORY_AI_ENABLED=true</code> habilita geração de rascunhos por IA.</li><li><code>BLOG_FACTORY_FEEDS</code>: URLs RSS/Atom separadas por vírgula; <code>OPENAI_API_KEY</code> e opcionalmente <code>BLOG_FACTORY_AI_MODEL</code>.</li><li>WordPress: <code>BLOG_FACTORY_WORDPRESS_URL</code>, <code>BLOG_FACTORY_WORDPRESS_USERNAME</code> e <code>BLOG_FACTORY_WORDPRESS_APP_PASSWORD</code>.</li><li>O primeiro envio cria apenas um rascunho WordPress. A publicação pública exige uma segunda confirmação explícita no artigo já enviado.</li></ul></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);let key='';let moduleStatus='desconectado';
@@ -24,7 +24,7 @@ async function load(){
  $('topicsN').textContent=counts.topics??0;
  $('draftsN').textContent=counts.drafts??0;
  $('cmsN').textContent=counts.sentToWordPressDraft??0;
- $('publishedN').textContent=counts.approved??0;
+ $('publishedN').textContent=counts.approved??0;$('publishedPublicN').textContent=counts.published??0;
  $('topics').innerHTML=t.items.map(x=>{
    const action=x.status==='DISCOVERED'?'<div class="actions"><button data-generate="'+esc(x.id)+'">Gerar artigo IA</button></div>':'<p class="muted">Esta pauta já foi processada; consulte o artigo abaixo.</p>';
    return '<div class="item"><h3>'+esc(x.title)+'</h3><div class="tag">'+esc(x.sourceName)+' · recência '+esc(x.trendScore)+' · '+esc(x.status)+'</div><p>'+esc(x.summary)+'</p><p><a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Abrir fonte original</a></p>'+action+'</div>';
@@ -36,7 +36,9 @@ async function load(){
    } else if(x.status==='APPROVED'){
      editor='<details><summary>Conferir artigo aprovado</summary><p>'+esc(x.excerpt)+'</p><div>'+esc(String(x.body||'').replace(/<[^>]*>/g,' '))+'</div><div class="actions"><button data-send="'+esc(x.id)+'">Enviar como rascunho WordPress</button></div></details>';
    } else if(x.status==='SENT_TO_WORDPRESS_DRAFT'){
-     editor='<p class="muted">Enviado como rascunho WordPress. '+(x.wordpressLink?'<a href="'+esc(x.wordpressLink)+'" target="_blank" rel="noopener noreferrer">Abrir no WordPress</a>':'')+'</p>';
+     editor='<p class="muted">Rascunho enviado ao WordPress. Ainda não está público. '+(x.wordpressLink?'<a href="'+esc(x.wordpressLink)+'" target="_blank" rel="noopener noreferrer">Conferir no WordPress</a>':'')+'</p><div class="actions"><button data-publish-live="'+esc(x.id)+'">Publicar publicamente no WordPress</button></div><p class="muted">Esta ação publica o artigo imediatamente após sua confirmação.</p>';
+   } else if(x.status==='PUBLISHED'){
+     editor='<p class="muted">Publicado publicamente no WordPress. '+(x.wordpressLink?'<a href="'+esc(x.wordpressLink)+'" target="_blank" rel="noopener noreferrer">Abrir artigo publicado</a>':'')+'</p>';
    } else {
      editor='<p class="muted">Operação em andamento; atualize a lista em instantes.</p>';
    }
@@ -46,6 +48,7 @@ async function load(){
  document.querySelectorAll('[data-save]').forEach(b=>b.onclick=async()=>{const id=b.dataset.save;try{await api('/articles/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({title:document.querySelector('[data-title="'+id+'"]').value,excerpt:document.querySelector('[data-excerpt="'+id+'"]').value,body:document.querySelector('[data-body="'+id+'"]').value})});message('Alterações salvas.');await load()}catch(e){message(e.message)}});
  document.querySelectorAll('[data-approve]').forEach(b=>b.onclick=async()=>{const id=b.dataset.approve;if(!confirm('Confirmar que você revisou fatos, fontes e texto deste artigo?'))return;try{await api('/articles/'+encodeURIComponent(id)+'/approve',{method:'POST',body:'{}'});message('Aprovação editorial registrada.');await load()}catch(e){message(e.message)}});
  document.querySelectorAll('[data-send]').forEach(b=>b.onclick=async()=>{const id=b.dataset.send;if(!confirm('Enviar artigo aprovado ao WordPress como RASCUNHO, sem publicação pública?'))return;try{await api('/articles/'+encodeURIComponent(id)+'/publish',{method:'POST',body:'{}'});message('Enviado ao WordPress como rascunho.');await load()}catch(e){message(e.message)}});
+ document.querySelectorAll('[data-publish-live]').forEach(b=>b.onclick=async()=>{const id=b.dataset.publishLive;if(!confirm('ATENÇÃO: publicar este artigo publicamente no WordPress agora?'))return;try{b.disabled=true;await api('/articles/'+encodeURIComponent(id)+'/publish-live',{method:'POST',body:'{}'});message('Publicação pública confirmada pelo WordPress.');await load()}catch(e){message(e.message)}finally{b.disabled=false}});
 }
 $('connect').onclick=async()=>{key=$('key').value.trim();try{await load();message('Conectado. Estado do módulo: '+moduleStatus)}catch(e){message(e.message)}};
 $('refresh').onclick=()=>load().catch(e=>message(e.message));

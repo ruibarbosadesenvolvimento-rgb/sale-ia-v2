@@ -19,7 +19,8 @@ jest.mock('../src/modules/blogFactory/blogFactory.service', () => ({
   createDraft: jest.fn().mockResolvedValue({ id: 'article-1', status: 'DRAFT' }),
   updateDraft: jest.fn().mockResolvedValue({ id: 'article-1', status: 'DRAFT' }),
   approveArticle: jest.fn().mockResolvedValue({ id: 'article-1', status: 'APPROVED' }),
-  publishArticle: jest.fn().mockResolvedValue({ id: 'article-1', status: 'SENT_TO_WORDPRESS_DRAFT' })
+  publishArticle: jest.fn().mockResolvedValue({ id: 'article-1', status: 'SENT_TO_WORDPRESS_DRAFT' }),
+  publishArticleLive: jest.fn().mockResolvedValue({ id: 'article-1', status: 'PUBLISHED' })
 }));
 
 import blogFactoryRoutes from '../src/modules/blogFactory/blogFactory.routes';
@@ -71,4 +72,13 @@ describe('Blog Factory API', () => {
     expect(response.status).toBe(200);
     expect(response.body.requiresHumanApproval).toBe(true);
   });
+  it('requires administrator authentication to publish an approved WordPress draft publicly', async () => {
+    const denied = await request(app).post('/api/blog-factory/articles/article-1/publish-live');
+    expect(denied.status).toBe(401);
+
+    const response = await request(app).post('/api/blog-factory/articles/article-1/publish-live').set(auth);
+    expect(response.status).toBe(200);
+    expect(response.body.item.status).toBe('PUBLISHED');
+  });
+
 });
