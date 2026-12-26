@@ -9,6 +9,8 @@ function positiveInteger(value: string): number | null {
 }
 
 export class ShopeeSellerOpenApi {
+  constructor(private readonly tokenSource?: () => Promise<{ shopId: number; accessToken: string }>) {}
+
   private get partnerId() { return positiveInteger(String(process.env.SHOPEE_PARTNER_ID || '')); }
   private get partnerKey() { return String(process.env.SHOPEE_PARTNER_KEY || '').trim(); }
   private get shopId() { return positiveInteger(String(process.env.SHOPEE_SHOP_ID || '')); }
@@ -16,22 +18,26 @@ export class ShopeeSellerOpenApi {
 
   isConfigured(): boolean {
     return Boolean(this.partnerId && this.partnerKey && this.partnerKey.length >= 8 &&
-      this.shopId && this.accessToken.length >= 8);
+      (this.tokenSource || (this.shopId && this.accessToken.length >= 8)));
   }
 
   private async request(path: string, extraParams: Record<string, string> = {}) {
-    if (!this.isConfigured()) throw new Error('SHOPEE_SELLER_NOT_CONFIGURED');
+    if (!this.partnerId || !this.partnerKey || this.partnerKey.length < 8) throw new Error('SHOPEE_SELLER_NOT_CONFIGURED');
     if (!/^\/api\/v2\/[a-z0-9_/]+$/.test(path)) throw new Error('SHOPEE_SELLER_PATH_INVALID');
+    const credentials = this.tokenSource
+      ? await this.tokenSource()
+      : { shopId: this.shopId as number, accessToken: this.accessToken };
+    if (!credentials.shopId || credentials.accessToken.length < 8) throw new Error('SHOPEE_SELLER_NOT_CONFIGURED');
 
     const timestamp = Math.floor(Date.now() / 1000);
     const baseString = String(this.partnerId) + path + String(timestamp) +
-      this.accessToken + String(this.shopId);
+      credentials.accessToken + String(credentials.shopId);
     const sign = createHmac('sha256', this.partnerKey).update(baseString).digest('hex');
     const url = new URL(BASE_URL + path);
     url.searchParams.set('partner_id', String(this.partnerId));
     url.searchParams.set('timestamp', String(timestamp));
-    url.searchParams.set('access_token', this.accessToken);
-    url.searchParams.set('shop_id', String(this.shopId));
+    url.searchParams.set('access_token', credentials.accessToken);
+    url.searchParams.set('shop_id', String(credentials.shopId));
     url.searchParams.set('sign', sign);
     Object.entries(extraParams).forEach(([key, value]) => url.searchParams.set(key, value));
 
