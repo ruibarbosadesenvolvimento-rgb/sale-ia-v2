@@ -21,7 +21,7 @@ type AffiliateCreativeResponse = {
 };
 
 function isHttpsUrl(value: string): boolean {
-  try { return new URL(value).protocol === 'https:'; } catch { return false; }
+  try { const url = new URL(value); return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password; } catch { return false; }
 }
 
 export const generateAffiliateContent = async (
