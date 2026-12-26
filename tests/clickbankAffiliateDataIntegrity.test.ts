@@ -22,15 +22,15 @@ describe('ClickBank affiliate product integrity', () => {
     process.env.CLICKBANK_AFFILIATE_KEY = 'affiliate-api-secret';
     process.env.CLICKBANK_AFFILIATE_NICKNAME = 'rui-affiliate';
     (axios.get as jest.Mock).mockResolvedValue({ data: [
-      { vendor: 'vendor-one', category: 'Health', price: 120, currency: 'BRL', commissionPercentage: 60, popularityRank: 10, averageEarningsPerSale: 80 },
-      { vendor: 'vendor-two', category: 'Health', currency: 'USD', commissionPercentage: 60, popularityRank: 10, averageEarningsPerSale: 80 },
+      { vendor: 'vendor-one', name: 'Produto de Saúde', category: 'Health', price: 120, currency: 'BRL', commissionPercentage: 60, popularityRank: 10, averageEarningsPerSale: 80 },
+      { vendor: 'vendor-two', name: 'Produto em USD', category: 'Health', price: 80, currency: 'USD', commissionPercentage: 60, popularityRank: 10, averageEarningsPerSale: 80 },
     ] });
 
     const products = await new ClickbankAPI().buscarProdutosCampeoesInternacionais();
 
     expect(products).toHaveLength(1);
     expect(products[0].preco).toBe(120);
-    expect(products[0].linkAfiliado).toBe('https://rui-affiliate.vendor-one.hop.clickbank.net');
+    expect(products[0].linkAfiliado).toBe('https://rui-affiliate.vendor-one.hop.clickbank.net/');
     expect(products[0].linkAfiliado).not.toContain('affiliate-api-secret');
   });
 
