@@ -73,6 +73,7 @@ router.post('/webhooks/recover', rateLimit({ name: 'mercado-livre-missed-feeds-r
 router.get('/dropshipping/rules', getDropshippingRules);
 router.get('/dropshipping/providers/status', getDropshippingProviderReadiness);
 router.get('/dropshipping/shopee-seller/status', shopeeSellerController.status);
+router.post('/dropshipping/shopee-seller/tokens', rateLimit({ name: 'shopee-seller-token-config', windowMs: 60_000, limit: 5 }), shopeeSellerController.configure);
 router.get('/dropshipping/shopee-seller/shop', shopeeSellerController.shop);
 router.post('/dropshipping/shopee-seller/items', shopeeSellerController.items);
 router.get('/dropshipping/dashboard/summary', getDropshippingDashboardSummary);
