@@ -1,3 +1,34 @@
+export function parseCreativeResponse(response: string): any {
+  const raw = String(response || '').trim();
+  const unfenced = raw.replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '').trim();
+  try { return JSON.parse(unfenced); } catch {}
+
+  const start = unfenced.indexOf('{');
+  if (start < 0) throw new Error('AI_RESPONSE_INVALID_JSON');
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < unfenced.length; index++) {
+    const char = unfenced[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}') {
+      depth--;
+      if (depth === 0) {
+        try { return JSON.parse(unfenced.slice(start, index + 1)); }
+        catch { throw new Error('AI_RESPONSE_INVALID_JSON'); }
+      }
+    }
+  }
+  throw new Error('AI_RESPONSE_INVALID_JSON');
+}
+
 import { aiProviderManager } from '../../services/ai/aiProviderManager';
 import { SocialBrand, SocialProduct } from '@prisma/client';
 
@@ -53,8 +84,7 @@ export async function generateCreative(input: {
   });
   if (!result) throw new Error('AI_PROVIDER_GENERATION_FAILED');
   const response = result.text;
-  let parsed: any;
-  try { parsed = JSON.parse(response); } catch { throw new Error('AI_RESPONSE_INVALID_JSON'); }
+  const parsed = parseCreativeResponse(response);
   const caption = String(parsed.caption || '').trim();
   if (!caption || caption.length > 5000) throw new Error('AI_RESPONSE_INVALID_CAPTION');
   const allowed = new Set(verifiedClaims.map(item => item.text));
