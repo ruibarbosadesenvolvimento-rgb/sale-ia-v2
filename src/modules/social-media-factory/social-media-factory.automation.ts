@@ -13,6 +13,14 @@ const DAILY_HOURS = [9, 12, 15, 18];
 function parseSettings(workspace: SocialWorkspace): Record<string, any> {
   try { return JSON.parse(workspace.settings || '{}'); } catch { return {}; }
 }
+
+export function resolveAutomationPlatforms(settings: Record<string, any>): Array<typeof PLATFORMS[number]> {
+  if (!Array.isArray(settings.autoPublishPlatforms)) return [...PLATFORMS];
+  const selected = settings.autoPublishPlatforms
+    .map((value: unknown) => typeof value === 'string' ? value.trim().toUpperCase() : '')
+    .filter((value: string): value is typeof PLATFORMS[number] => (PLATFORMS as readonly string[]).includes(value));
+  return [...new Set(selected)];
+}
 function localDate(timeZone: string, date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
   const get = (type: string) => parts.find(p => p.type === type)?.value || '';
@@ -113,8 +121,10 @@ export async function generateDailySocialContent(workspaceId: string): Promise<{
     const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
     if (!brands.length) throw new Error('SOCIAL_BRAND_REQUIRED');
     const normalized: Array<any> = [];
+    const platforms = resolveAutomationPlatforms(settings);
+    if (!platforms.length) throw new Error('SOCIAL_AUTO_PUBLISH_PLATFORMS_REQUIRED');
     for (const brand of brands) {
-      const assigned = Array.from({ length: DAILY_HOURS.length }, (_, slot) => PLATFORMS.map((platform, platformIndex) => ({ slot, platformIndex, platform }))).flat();
+      const assigned = Array.from({ length: DAILY_HOURS.length }, (_, slot) => platforms.map((platform, platformIndex) => ({ slot, platformIndex, platform }))).flat();
       for (let index = 0; index < assigned.length; index++) {
         const task = assigned[index];
         const product = brand.products.length ? brand.products[index % brand.products.length] : null;

@@ -69,4 +69,25 @@ describe('Factory Ebook PDF asset path safety', () => {
     }
   });
 
+  it('allows downloads only for a generated PDF paired with its metadata', async () => {
+    const service = new PDFGeneratorService();
+    const result: any = await service.gerarLivroColorir({
+      titulo: 'Download Safety ' + Date.now(),
+      tema: 'Teste',
+      numeroPaginas: 1,
+      imagens: [],
+      promptsImagem: ['teste'],
+    });
+    try {
+      const fileName = path.basename(result.pdfPath);
+      expect(service.obterPdfParaDownload(fileName)).toBe(fs.realpathSync(result.pdfPath));
+      expect(service.obterPdfParaDownload('../package.json')).toBeNull();
+      expect(service.obterPdfParaDownload('package.json')).toBeNull();
+      expect(service.obterPdfParaDownload(fileName + '.other')).toBeNull();
+    } finally {
+      if (result.pdfPath && fs.existsSync(result.pdfPath)) fs.unlinkSync(result.pdfPath);
+      if (result.metadataPath && fs.existsSync(result.metadataPath)) fs.unlinkSync(result.metadataPath);
+    }
+  });
+
 });

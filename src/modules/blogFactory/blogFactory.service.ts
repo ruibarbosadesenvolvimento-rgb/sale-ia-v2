@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { isIP } from 'node:net';
 import { prisma } from '../mercadoLivre/lib/prisma';
 import { aiProviderManager } from '../../services/ai/aiProviderManager';
 import { sendWordPressDraft } from './wordpressPublisher';
@@ -44,6 +45,37 @@ function tag(block: string, name: string): string {
   const match = block.match(new RegExp('<(?:\\w+:)?' + name + '\\b[^>]*>([\\s\\S]*?)<\\/(?:\\w+:)?' + name + '>', 'i'));
   return match ? stripCdata(match[1]) : '';
 }
+export function validateBlogFeedUrl(value: string): URL {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error('BLOG_FEED_URL_INVALID'); }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+      host.endsWith('.internal') || host === 'metadata.google.internal') {
+    throw new Error('BLOG_FEED_URL_BLOCKED');
+  }
+  if (isIP(host) === 4) {
+    const octets = host.split('.').map(Number);
+    const [a, b] = octets;
+    if (a === 0 || a === 10 || a === 127 || a >= 224 ||
+        (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ||
+        (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) ||
+        (a === 198 && b === 51) || (a === 203 && b === 0)) {
+      throw new Error('BLOG_FEED_URL_BLOCKED');
+    }
+  } else if (isIP(host) === 6) {
+    const normalized = host.toLowerCase();
+    if (normalized === '::' || normalized === '::1' || normalized.startsWith('fc') ||
+        normalized.startsWith('fd') || normalized.startsWith('fe80:') ||
+        normalized.startsWith('ff') || normalized.startsWith('::ffff:') ||
+        !(normalized.startsWith('2') || normalized.startsWith('3'))) {
+      throw new Error('BLOG_FEED_URL_BLOCKED');
+    }
+  }
+  return url;
+}
+
 function configuredFeeds(): string[] {
   return (process.env.BLOG_FACTORY_FEEDS || '').split(/[\n,;]/).map(x => x.trim()).filter(Boolean).slice(0, MAX_FEEDS);
 }
@@ -114,9 +146,8 @@ export class BlogFactoryService {
     const failures: string[] = [];
     for (const feedUrl of feeds) {
       try {
-        const parsed = new URL(feedUrl);
-        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('INVALID_FEED_URL');
-        const response = await fetch(feedUrl, { signal: AbortSignal.timeout(15000), headers: { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' } });
+        const parsed = validateBlogFeedUrl(feedUrl);
+        const response = await fetch(parsed.toString(), { redirect: 'error', signal: AbortSignal.timeout(15000), headers: { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' } });
         if (!response.ok) throw new Error('FEED_HTTP_' + response.status);
         const xml = await response.text();
         if (xml.length > 2_000_000) throw new Error('FEED_TOO_LARGE');

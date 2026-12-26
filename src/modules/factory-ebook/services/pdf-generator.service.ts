@@ -162,6 +162,22 @@ export class PDFGeneratorService {
     }
   }
 
+  obterPdfParaDownload(fileName: string): string | null {
+    if (typeof fileName !== 'string' || fileName !== path.basename(fileName) || !/^[a-z0-9_]+\.pdf$/i.test(fileName)) return null;
+    try {
+      const root = fs.realpathSync(OUTPUT_DIR);
+      const candidate = fs.realpathSync(path.join(root, fileName));
+      const relative = path.relative(root, candidate);
+      if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || path.extname(candidate).toLowerCase() !== '.pdf' || !fs.statSync(candidate).isFile()) return null;
+      const metadataPath = path.join(root, fileName.replace(/\.pdf$/i, '_metadata.json'));
+      const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+      if (typeof metadata.arquivoPDF !== 'string' || path.resolve(metadata.arquivoPDF) !== candidate) return null;
+      return candidate;
+    } catch {
+      return null;
+    }
+  }
+
   async listarLivrosGerados() {
     const baseDir = OUTPUT_DIR;
     if (!fs.existsSync(baseDir)) return [];
