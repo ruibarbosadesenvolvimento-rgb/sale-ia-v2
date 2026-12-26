@@ -36,7 +36,9 @@ async function load(){
    } else if(x.status==='APPROVED'){
      editor='<details><summary>Conferir artigo aprovado</summary><p>'+esc(x.excerpt)+'</p><div>'+esc(String(x.body||'').replace(/<[^>]*>/g,' '))+'</div><div class="actions"><button data-send="'+esc(x.id)+'">Enviar como rascunho WordPress</button></div></details>';
    } else if(x.status==='SENT_TO_WORDPRESS_DRAFT'){
-     editor='<p class="muted">Enviado como rascunho WordPress. '+(x.wordpressLink?'<a href="'+esc(x.wordpressLink)+'" target="_blank" rel="noopener noreferrer">Abrir no WordPress</a>':'')+'</p>';
+     editor='<p class="muted">Rascunho enviado ao WordPress. Ainda não está público. '+(x.wordpressLink?'<a href="'+esc(x.wordpressLink)+'" target="_blank" rel="noopener noreferrer">Conferir no WordPress</a>':'')+'</p><div class="actions"><button data-publish-live="'+esc(x.id)+'">Publicar publicamente no WordPress</button></div><p class="muted">Esta ação publica o artigo imediatamente após sua confirmação.</p>';
+   } else if(x.status==='PUBLISHED'){
+     editor='<p class="muted">Publicado publicamente no WordPress. '+(x.wordpressLink?'<a href="'+esc(x.wordpressLink)+'" target="_blank" rel="noopener noreferrer">Abrir artigo publicado</a>':'')+'</p>';
    } else {
      editor='<p class="muted">Operação em andamento; atualize a lista em instantes.</p>';
    }
@@ -46,6 +48,7 @@ async function load(){
  document.querySelectorAll('[data-save]').forEach(b=>b.onclick=async()=>{const id=b.dataset.save;try{await api('/articles/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({title:document.querySelector('[data-title="'+id+'"]').value,excerpt:document.querySelector('[data-excerpt="'+id+'"]').value,body:document.querySelector('[data-body="'+id+'"]').value})});message('Alterações salvas.');await load()}catch(e){message(e.message)}});
  document.querySelectorAll('[data-approve]').forEach(b=>b.onclick=async()=>{const id=b.dataset.approve;if(!confirm('Confirmar que você revisou fatos, fontes e texto deste artigo?'))return;try{await api('/articles/'+encodeURIComponent(id)+'/approve',{method:'POST',body:'{}'});message('Aprovação editorial registrada.');await load()}catch(e){message(e.message)}});
  document.querySelectorAll('[data-send]').forEach(b=>b.onclick=async()=>{const id=b.dataset.send;if(!confirm('Enviar artigo aprovado ao WordPress como RASCUNHO, sem publicação pública?'))return;try{await api('/articles/'+encodeURIComponent(id)+'/publish',{method:'POST',body:'{}'});message('Enviado ao WordPress como rascunho.');await load()}catch(e){message(e.message)}});
+ document.querySelectorAll('[data-publish-live]').forEach(b=>b.onclick=async()=>{const id=b.dataset.publishLive;if(!confirm('ATENÇÃO: publicar este artigo publicamente no WordPress agora?'))return;try{b.disabled=true;await api('/articles/'+encodeURIComponent(id)+'/publish-live',{method:'POST',body:'{}'});message('Publicação pública confirmada pelo WordPress.');await load()}catch(e){message(e.message)}finally{b.disabled=false}});
 }
 $('connect').onclick=async()=>{key=$('key').value.trim();try{await load();message('Conectado. Estado do módulo: '+moduleStatus)}catch(e){message(e.message)}};
 $('refresh').onclick=()=>load().catch(e=>message(e.message));
