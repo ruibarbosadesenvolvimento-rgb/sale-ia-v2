@@ -27,7 +27,7 @@ async function upsertAlert(input: {
   }
 }
 
-async function collectWatch(input: { id: string; query: string; nextRunAt: Date | null }): Promise<void> {
+async function collectWatch(input: { id: string; query: string; nextRunAt: Date | null; intervalMinutes: number }): Promise<void> {
   const startedAt = new Date();
   // Claim the due watch with compare-and-set semantics. If another app instance
   // already claimed this exact schedule slot, updateMany returns count=0.
@@ -40,7 +40,7 @@ async function collectWatch(input: { id: string; query: string; nextRunAt: Date 
     data: {
       lastStatus: 'RUNNING',
       lastRunAt: startedAt,
-      nextRunAt: new Date(startedAt.getTime() + 60_000),
+      nextRunAt: new Date(startedAt.getTime() + input.intervalMinutes * 60_000),
       lastError: null,
     },
   });
@@ -148,10 +148,10 @@ export async function runDueDropshippingResearchWatches(): Promise<void> {
       },
       orderBy: [{ nextRunAt: 'asc' }, { updatedAt: 'asc' }],
       take: 3,
-      select: { id: true, query: true, nextRunAt: true },
+      select: { id: true, query: true, nextRunAt: true, intervalMinutes: true },
     });
     for (const watch of due) {
-      await collectWatch({ id: watch.id, query: watch.query, nextRunAt: watch.nextRunAt });
+      await collectWatch({ id: watch.id, query: watch.query, nextRunAt: watch.nextRunAt, intervalMinutes: watch.intervalMinutes });
     }
 
     // Official trend rankings refresh weekly. Categories are opt-in and configured
