@@ -28,7 +28,12 @@ export const rbFactorySitesPipelineController = {
       });
 
       const prospects = await prisma.websiteProspect.findMany({
-        where: { searchId: search.searchId, websiteOpportunityStatus: 'NO_WEBSITE' },
+        where: {
+          searchId: search.searchId,
+          websiteOpportunityStatus: {
+            in: ['NO_WEBSITE', 'WEBSITE_OFFLINE', 'WEBSITE_BROKEN', 'WEBSITE_OUTDATED', 'WEBSITE_NEEDS_IMPROVEMENT'],
+          },
+        },
       });
 
       if (!prospects.length) {
