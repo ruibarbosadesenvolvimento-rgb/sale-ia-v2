@@ -14,7 +14,7 @@ function parseSettings(workspace: SocialWorkspace): Record<string, any> {
   try { return JSON.parse(workspace.settings || '{}'); } catch { return {}; }
 }
 
-function configuredPlatforms(settings: Record<string, any>): Array<typeof PLATFORMS[number]> {
+export function resolveAutomationPlatforms(settings: Record<string, any>): Array<typeof PLATFORMS[number]> {
   if (!Array.isArray(settings.autoPublishPlatforms)) return [...PLATFORMS];
   const selected = settings.autoPublishPlatforms.filter((value: unknown): value is typeof PLATFORMS[number] =>
     typeof value === 'string' && (PLATFORMS as readonly string[]).includes(value)
@@ -121,7 +121,7 @@ export async function generateDailySocialContent(workspaceId: string): Promise<{
     const brands = await prisma.socialBrand.findMany({ where: { workspaceId: workspace.id, active: true }, include: { products: { where: { active: true }, orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
     if (!brands.length) throw new Error('SOCIAL_BRAND_REQUIRED');
     const normalized: Array<any> = [];
-    const platforms = configuredPlatforms(settings);
+    const platforms = resolveAutomationPlatforms(settings);
     if (!platforms.length) throw new Error('SOCIAL_AUTO_PUBLISH_PLATFORMS_REQUIRED');
     for (const brand of brands) {
       const assigned = Array.from({ length: DAILY_HOURS.length }, (_, slot) => platforms.map((platform, platformIndex) => ({ slot, platformIndex, platform }))).flat();
