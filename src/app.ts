@@ -70,7 +70,7 @@ app.use((req, res, next) => {
 
 // ForÃƒÆ’Ã‚Â§a UTF-8 nas pÃƒÆ’Ã‚Â¡ginas HTML para evitar mojibake em ambientes Windows/proxies.
 app.use((req, res, next) => {
-  const htmlRoutes = ['/affiliates', '/affiliates/admin', '/affiliates/intelligence', '/editorial', '/sales', '/dashboard', '/dashboard/', '/rb-factory', '/rb-factory-benchmark', '/rb-factory-maintenance', '/rb-factory-commercial', '/mercadolivre', '/mercadolivre/dropshipping', '/social-media-factory'];
+  const htmlRoutes = ['/affiliates', '/affiliates/admin', '/affiliates/intelligence', '/editorial', '/sales', '/dashboard', '/dashboard/', '/rb-factory', '/rb-factory-benchmark', '/rb-factory-maintenance', '/rb-factory-commercial', '/mercadolivre', '/mercadolivre/dropshipping', '/social-media-factory', '/factory-ebook'];
   if (htmlRoutes.includes(req.path) || req.path.endsWith('.html')) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
   }
@@ -81,6 +81,7 @@ app.use(express.static('public', { index: false }));
 app.get('/login', (_req, res) => res.sendFile('login.html', { root: 'public' }));
 app.get('/manual', (_req: any, res: any) => res.sendFile('manual.html', { root: 'public' }));
 app.get('/social-media-factory', (_req, res) => res.sendFile('social-media-factory.html', { root: 'public' }));
+app.get('/factory-ebook', (_req, res) => res.sendFile('factory-ebook.html', { root: 'public' }));
 
 app.get('/', (_req, res) => res.redirect(302, '/rb-factory'));
 app.get('/rb-factory', (_req, res) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); res.setHeader('Pragma', 'no-cache'); res.setHeader('Expires', '0'); return res.sendFile('site-factory.html', { root: 'public' }); });
