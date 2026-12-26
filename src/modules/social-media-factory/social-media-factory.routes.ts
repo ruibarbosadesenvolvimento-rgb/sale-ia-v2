@@ -141,16 +141,20 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
         if (!metadata.boardId) return res.status(409).json({ error: 'Configure o board do Pinterest antes de ativar a publicação automática.' });
       }
     }
-    const needsImage = autoPublishPlatforms.some(platform => ['INSTAGRAM', 'FACEBOOK', 'GOOGLE_BUSINESS', 'PINTEREST'].includes(platform));
+    const needsImage = autoPublishPlatforms.some(platform => ['INSTAGRAM', 'PINTEREST'].includes(platform));
     const needsVideo = autoPublishPlatforms.some(platform => ['TIKTOK', 'YOUTUBE'].includes(platform));
     if ((needsImage || needsVideo) && (String(process.env.SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED).toLowerCase() !== 'true' || !process.env.OPENAI_API_KEY)) return res.status(409).json({ error: 'Configure OPENAI_API_KEY e SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED=true para gerar as mídias dos canais selecionados.' });
     if (needsVideo && String(process.env.SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED).toLowerCase() !== 'true') return res.status(409).json({ error: 'Habilite SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED=true para TikTok/YouTube.' });
     if (needsVideo && !(await isVideoRendererAvailable())) return res.status(409).json({ error: 'FFmpeg não está disponível. Configure FFMPEG_PATH ou instale FFmpeg para TikTok/YouTube.' });
-    let base: URL;
-    try { base = new URL(String(process.env.PUBLIC_BASE_URL || '')); } catch { return res.status(409).json({ error: 'Configure PUBLIC_BASE_URL HTTPS para que as redes possam acessar as mídias geradas.' }); }
-    if (base.protocol !== 'https:') return res.status(409).json({ error: 'PUBLIC_BASE_URL precisa ser HTTPS público.' });
-    const allowedHosts = (process.env.SOCIAL_MEDIA_MEDIA_ALLOWED_HOSTS || '').split(',').map((x: string) => x.trim().toLowerCase()).filter(Boolean);
-    if (!allowedHosts.includes(base.hostname.toLowerCase())) return res.status(409).json({ error: 'Inclua o domínio de PUBLIC_BASE_URL em SOCIAL_MEDIA_MEDIA_ALLOWED_HOSTS para validar mídia do YouTube.' });
+    if (needsImage || needsVideo) {
+      let base: URL;
+      try { base = new URL(String(process.env.PUBLIC_BASE_URL || '')); } catch { return res.status(409).json({ error: 'Configure PUBLIC_BASE_URL HTTPS para que as redes possam acessar as mídias geradas.' }); }
+      if (base.protocol !== 'https:') return res.status(409).json({ error: 'PUBLIC_BASE_URL precisa ser HTTPS público.' });
+      if (autoPublishPlatforms.includes('YOUTUBE')) {
+        const allowedHosts = (process.env.SOCIAL_MEDIA_MEDIA_ALLOWED_HOSTS || '').split(',').map((x: string) => x.trim().toLowerCase()).filter(Boolean);
+        if (!allowedHosts.includes(base.hostname.toLowerCase())) return res.status(409).json({ error: 'Inclua o domínio de PUBLIC_BASE_URL em SOCIAL_MEDIA_MEDIA_ALLOWED_HOSTS para validar mídia do YouTube.' });
+      }
+    }
   }
   const settings = {
     ...current, autoGenerateEnabled, autoPublishEnabled, autoPublishPlatforms,
