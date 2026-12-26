@@ -1,6 +1,6 @@
 jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
   prisma: {
-    business: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+    business: { create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn() },
   },
 }));
 jest.mock('../src/services/prospecting/providers/businessProspectingManager', () => ({
@@ -23,7 +23,6 @@ describe('Hunter Prospector modes', () => {
     jest.clearAllMocks();
     (businessProspectingManager.getActiveProvider as jest.Mock).mockReturnValue({ name: 'OPEN_PLACES' });
     (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({ provider: 'OPEN_PLACES', businesses: [] });
-    (prisma.business.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.business.create as jest.Mock).mockImplementation(async ({ data }: any) => ({ id: 'business-1', ...data }));
     (prisma.business.update as jest.Mock).mockImplementation(async ({ where, data }: any) => ({ id: where.id, ...data }));
     (prisma.business.findMany as jest.Mock).mockResolvedValue([]);
@@ -67,12 +66,12 @@ describe('Hunter Prospector modes', () => {
   it('updates an existing generic business without erasing known contact data', async () => {
     (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({
       provider: 'OPEN_PLACES',
-      businesses: [{ name: 'Empresa Existente', city: 'Campinas', state: 'SP', phone: null, website: null }],
+      businesses: [{ name: 'Empresa Existente', city: 'Campinas', state: 'SP', address: 'Rua A, 10', phone: null, website: null }],
     });
-    (prisma.business.findFirst as jest.Mock).mockResolvedValue({
-      id: 'existing-1', name: 'Empresa Existente', city: 'Campinas', state: 'SP',
+    (prisma.business.findMany as jest.Mock).mockResolvedValue([{
+      id: 'existing-1', name: 'Empresa Existente', city: 'Campinas', state: 'SP', address: 'Rua A, 10',
       phone: '19999990000', website: 'https://empresa.example', category: 'Serviços',
-    });
+    }]);
 
     const result = await hunterProspectorService.search({ mode: 'SEGMENT_REGION', segment: 'Serviços', city: 'Campinas', state: 'SP' });
 
@@ -120,4 +119,44 @@ describe('Hunter Prospector modes', () => {
   it('requires a segment in segment mode', async () => {
     await expect(hunterProspectorService.search({ mode: 'SEGMENT_REGION', region: 'Brasil' })).rejects.toThrow('HUNTER_SEGMENT_REQUIRED');
   });
+  it('does not merge two same-name branches at different addresses', async () => {
+    (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({
+      provider: 'OPEN_PLACES',
+      businesses: [{ name: 'Farmácia Central', city: 'Campinas', state: 'SP', address: 'Rua Nova, 200', phone: null, website: null }],
+    });
+    (prisma.business.findMany as jest.Mock).mockResolvedValue([{
+      id: 'branch-1', name: 'Farmácia Central', city: 'Campinas', state: 'SP',
+      address: 'Rua Antiga, 10', phone: null, website: null,
+    }]);
+
+    const result = await hunterProspectorService.search({
+      mode: 'SEGMENT_REGION', segment: 'Farmácias', city: 'Campinas', state: 'SP',
+    });
+
+    expect(prisma.business.create).toHaveBeenCalledTimes(1);
+    expect(prisma.business.update).not.toHaveBeenCalled();
+    expect(result.totalCreated).toBe(1);
+  });
+
+  it('matches the correct candidate by phone even when another same-city record appears first', async () => {
+    (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({
+      provider: 'OPEN_PLACES',
+      businesses: [{ name: 'Clínica Nova', city: 'Campinas', state: 'SP', phone: '(19) 3333-2222' }],
+    });
+    (prisma.business.findMany as jest.Mock).mockResolvedValue([
+      { id: 'wrong-branch', name: 'Clínica Nova', city: 'Campinas', state: 'SP', phone: '19999990000', address: 'Rua A' },
+      { id: 'right-branch', name: 'Outra razão social', city: 'Campinas', state: 'SP', phone: '1933332222', address: 'Rua B' },
+    ]);
+
+    const result = await hunterProspectorService.search({
+      mode: 'SEGMENT_REGION', segment: 'Clínicas', city: 'Campinas', state: 'SP',
+    });
+
+    expect(prisma.business.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'right-branch' },
+    }));
+    expect(prisma.business.create).not.toHaveBeenCalled();
+    expect(result.totalUpdated).toBe(1);
+  });
+
 });

@@ -19,8 +19,12 @@ export const hunterController = {
       return ok(res, await hunterProspectorService.search(req.body || {}));
     } catch (e:any) {
       const code = e?.message || 'HUNTER_PROSPECTING_ERROR';
-      const status = ['HUNTER_MODE_INVALID','HUNTER_LOCATION_REQUIRED','HUNTER_SEGMENT_REQUIRED'].includes(code) ? 400
-        : code.startsWith('PROSPECTING_NOT_CONFIGURED') ? 503 : 500;
+      const status = ['HUNTER_MODE_INVALID','HUNTER_LOCATION_REQUIRED','HUNTER_SEGMENT_REQUIRED','PROSPECTING_QUERY_REQUIRED','PROSPECTING_CITY_REQUIRED'].includes(code) ? 400
+        : code.startsWith('PROSPECTING_NOT_CONFIGURED') ? 503
+        : code.includes('RATE_LIMITED') ? 429
+        : code.includes('QUOTA_EXHAUSTED') ? 503
+        : code.includes('SEARCH_FAILED') || code.includes('GEOCODING_FAILED') ? 502
+        : 500;
       return res.status(status).json({ success:false, error:code });
     }
   },

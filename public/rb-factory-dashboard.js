@@ -210,15 +210,20 @@
         summary +
         (leadRows ? '<br><br><b>Leads encontrados:</b><ul>' + leadRows + '</ul>' : '') +
         (failures ? '<br><b>Atenção:</b> ' + escapeHtml(failures) + ' nichos tiveram falha parcial.' : '') +
+        (result.truncated ? '<br><b>Limite do provedor:</b> esta consulta retornou ' + escapeHtml(result.appliedLimit) + ' resultados, embora você tenha solicitado ' + escapeHtml(result.requestedLimit) + '. O provedor limita cada consulta a ' + escapeHtml(result.providerLimit) + ' resultados.' : '') +
         '<br><br>Os registros foram salvos no banco do SALE-IA.';
       toast('Hunter Prospector concluiu a pesquisa');
       await refreshAll();
     } catch (error) {
       output.className = 'prospect-result show err';
       const code = error?.message || 'HUNTER_PROSPECTING_ERROR';
-      output.textContent = code === 'PROSPECTING_NOT_CONFIGURED'
+      output.textContent = code.startsWith('PROSPECTING_NOT_CONFIGURED')
         ? 'Nenhum provedor de prospecção está configurado. Configure OPEN_PLACES_API_KEY + OPEN_PLACES_ENABLED=true ou GOOGLE_PLACES_API_KEY + GOOGLE_PLACES_ENABLED=true no servidor.'
-        : 'Não foi possível concluir: ' + code;
+        : code.includes('RATE_LIMITED')
+          ? 'O provedor limitou temporariamente as consultas. Aguarde e tente novamente.'
+          : code.includes('QUOTA_EXHAUSTED')
+            ? 'A cota do provedor terminou. Verifique o plano e o saldo da credencial.'
+            : 'Não foi possível concluir: ' + code;
       toast('Falha no Hunter Prospector');
     } finally {
       button.disabled = false;
