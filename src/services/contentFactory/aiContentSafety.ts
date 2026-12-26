@@ -52,3 +52,11 @@ export function sanitizeGeneratedHtml(value: string): string {
     .replace(/<\/(h2|h3|p|ul|ol|li|strong|em|br)\s*>/gi, '</$1>')
     .trim();
 }
+
+export function escapeHtmlAttribute(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
