@@ -216,9 +216,13 @@
     } catch (error) {
       output.className = 'prospect-result show err';
       const code = error?.message || 'HUNTER_PROSPECTING_ERROR';
-      output.textContent = code === 'PROSPECTING_NOT_CONFIGURED'
+      output.textContent = code.startsWith('PROSPECTING_NOT_CONFIGURED')
         ? 'Nenhum provedor de prospecção está configurado. Configure OPEN_PLACES_API_KEY + OPEN_PLACES_ENABLED=true ou GOOGLE_PLACES_API_KEY + GOOGLE_PLACES_ENABLED=true no servidor.'
-        : 'Não foi possível concluir: ' + code;
+        : code.includes('RATE_LIMITED')
+          ? 'O provedor limitou temporariamente as consultas. Aguarde e tente novamente.'
+          : code.includes('QUOTA_EXHAUSTED')
+            ? 'A cota do provedor terminou. Verifique o plano e o saldo da credencial.'
+            : 'Não foi possível concluir: ' + code;
       toast('Falha no Hunter Prospector');
     } finally {
       button.disabled = false;
