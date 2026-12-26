@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { AIProvider, AIRequest } from '../aiProvider';
+import { safeAIProviderError } from './safeAIProviderError';
 
 export class GeminiProvider implements AIProvider {
   readonly name = 'gemini' as const;
@@ -75,19 +76,8 @@ export class GeminiProvider implements AIProvider {
           return text;
         }
       } catch (error: any) {
-        const status =
-          error?.response?.status || 'sem-status';
-
-        const message =
-          error?.response?.data?.error?.message ||
-          error?.message ||
-          'erro desconhecido';
-
-        console.warn(
-          `[AI:Gemini] ${model} falhou (${status}): ` +
-          `${String(message).substring(0, 120)}`
-        );
-
+        console.warn(`[AI:Gemini] ${model} failed (${safeAIProviderError(error)})`);
+        const status = error?.response?.status;
         if (status === 429) {
           await new Promise(resolve => setTimeout(resolve, 1500));
         } else if (status === 503) {
