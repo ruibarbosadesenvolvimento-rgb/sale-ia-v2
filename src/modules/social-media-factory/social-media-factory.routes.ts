@@ -116,11 +116,16 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
   const current = (() => { try { return JSON.parse(workspace.settings || '{}'); } catch { return {}; } })();
   const autoGenerateEnabled = typeof req.body?.autoGenerateEnabled === 'boolean' ? req.body.autoGenerateEnabled : current.autoGenerateEnabled === true;
   const autoPublishEnabled = typeof req.body?.autoPublishEnabled === 'boolean' ? req.body.autoPublishEnabled : current.autoPublishEnabled === true;
+  const requestedPlatforms = req.body?.autoPublishPlatforms;
+  const autoPublishPlatforms = Array.isArray(requestedPlatforms)
+    ? [...new Set(requestedPlatforms.map((value: unknown) => String(value).trim().toUpperCase()).filter((value: string) => (PLATFORMS as readonly string[]).includes(value)))]
+    : Array.isArray(current.autoPublishPlatforms) ? current.autoPublishPlatforms.filter((value: unknown) => (PLATFORMS as readonly string[]).includes(String(value))) : [...PLATFORMS];
+  if (Array.isArray(requestedPlatforms) && autoPublishPlatforms.length !== requestedPlatforms.length) return res.status(400).json({ error: 'AUTO_PUBLISH_PLATFORMS_INVALID' });
+  if (autoPublishEnabled && autoPublishPlatforms.length === 0) return res.status(400).json({ error: 'AUTO_PUBLISH_PLATFORMS_REQUIRED' });
   if (autoPublishEnabled && !autoGenerateEnabled) return res.status(400).json({ error: 'Ative a geração automática antes de ativar a publicação automática.' });
   if (autoGenerateEnabled && !aiProviderManager.getAvailableProviders().some(provider => provider.available && provider.enabled !== false)) return res.status(409).json({ error: 'Configure ao menos um provedor de IA disponível (Gemini, Groq, Ollama, Qwen ou OpenAI) antes de ativar a geração automática.' });
   if (autoPublishEnabled) {
-    const platforms = ['INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'PINTEREST'];
-    for (const platform of platforms) {
+    for (const platform of autoPublishPlatforms) {
       const accounts = await prisma.socialAccount.findMany({ where: { workspaceId: workspace.id, platform, status: { in: ['CONNECTED', 'AUTHORIZED'] }, accessTokenEncrypted: { not: null } } });
       if (accounts.length !== 1) return res.status(409).json({ error: platform + ': conecte exatamente uma conta autorizada neste projeto antes de ativar a publicação automática.' });
       const account = accounts[0];
@@ -132,10 +137,11 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
         if (!metadata.boardId) return res.status(409).json({ error: 'Configure o board do Pinterest antes de ativar a publicação automática.' });
       }
     }
-    if (String(process.env.SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED).toLowerCase() !== 'true' || String(process.env.SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED).toLowerCase() !== 'true') {
-      return res.status(409).json({ error: 'Para publicação automática em todas as redes, habilite SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED=true e SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED=true.' });
-    }
-    if (!(await isVideoRendererAvailable())) return res.status(409).json({ error: 'FFmpeg não está disponível. Configure FFMPEG_PATH ou instale FFmpeg antes de ativar publicação automática em todas as redes.' });
+    const needsImage = autoPublishPlatforms.some(platform => ['INSTAGRAM', 'FACEBOOK', 'GOOGLE_BUSINESS', 'PINTEREST'].includes(platform));
+    const needsVideo = autoPublishPlatforms.some(platform => ['TIKTOK', 'YOUTUBE'].includes(platform));
+    if (needsImage && String(process.env.SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED).toLowerCase() !== 'true') return res.status(409).json({ error: 'Habilite SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED=true para os canais selecionados.' });
+    if (needsVideo && String(process.env.SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED).toLowerCase() !== 'true') return res.status(409).json({ error: 'Habilite SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED=true para TikTok/YouTube.' });
+    if (needsVideo && !(await isVideoRendererAvailable())) return res.status(409).json({ error: 'FFmpeg não está disponível. Configure FFMPEG_PATH ou instale FFmpeg para TikTok/YouTube.' });
     let base: URL;
     try { base = new URL(String(process.env.PUBLIC_BASE_URL || '')); } catch { return res.status(409).json({ error: 'Configure PUBLIC_BASE_URL HTTPS para que as redes possam acessar as mídias geradas.' }); }
     if (base.protocol !== 'https:') return res.status(409).json({ error: 'PUBLIC_BASE_URL precisa ser HTTPS público.' });
@@ -143,14 +149,14 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
     if (!allowedHosts.includes(base.hostname.toLowerCase())) return res.status(409).json({ error: 'Inclua o domínio de PUBLIC_BASE_URL em SOCIAL_MEDIA_MEDIA_ALLOWED_HOSTS para validar mídia do YouTube.' });
   }
   const settings = {
-    ...current, autoGenerateEnabled, autoPublishEnabled,
+    ...current, autoGenerateEnabled, autoPublishEnabled, autoPublishPlatforms,
     contentTheme: String(req.body?.contentTheme ?? current.contentTheme ?? workspace.niche ?? workspace.name).slice(0, 300),
     brandVoice: String(req.body?.brandVoice ?? current.brandVoice ?? 'profissional, humano e confiável').slice(0, 300),
     contentInstructions: String(req.body?.contentInstructions ?? current.contentInstructions ?? '').slice(0, 2000),
     postsPerDayPerPlatform: Number(current.postsPerDayPerPlatform) || 4
   };
   const updated = await prisma.socialWorkspace.update({ where: { id: workspace.id }, data: { settings: JSON.stringify(settings) }, select: { id: true, name: true, settings: true } });
-  res.json({ workspace: updated, message: autoPublishEnabled ? 'Automação ativada. Serão criados até 5 conteúdos diários por rede; TikTok continuará exigindo consentimento explícito por publicação.' : 'Configurações de automação salvas.' });
+  res.json({ workspace: updated, message: autoPublishEnabled ? `Automação ativada para: ${autoPublishPlatforms.join(', ')}. TikTok continuará exigindo consentimento explícito por publicação.` : 'Configurações de automação salvas.' });
 });
 
 router.post('/accounts/:accountId/select', async (req, res) => {
