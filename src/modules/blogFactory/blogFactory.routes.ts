@@ -1,6 +1,11 @@
 import { Router } from 'express';
+import { adminAuthorization } from '../../middlewares/security';
 import * as c from './blogFactory.controller';
 const router = Router();
+
+// All Blog Factory operations require the same server-side admin authorization
+// used by the other protected production modules.
+router.use(adminAuthorization);
 router.get('/health', c.health);
 router.get('/status', c.status);
 router.post('/research', c.research);
