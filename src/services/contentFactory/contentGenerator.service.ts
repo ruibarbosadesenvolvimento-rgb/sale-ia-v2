@@ -1,6 +1,6 @@
 import { prisma } from '../../modules/mercadoLivre/lib/prisma';
 import { aiProviderManager } from '../../services/ai/aiProviderManager';
-import { cleanGeneratedText, parseAIJsonObject, sanitizeGeneratedHtml } from './aiContentSafety';
+import { cleanGeneratedText, escapeHtmlAttribute, parseAIJsonObject, sanitizeGeneratedHtml } from './aiContentSafety';
 
 type ContentResponse = {
   seoArticle?: {
@@ -68,7 +68,7 @@ export class ContentGeneratorService {
       title: cleanGeneratedText(article.title, 160),
       h1: cleanGeneratedText(article.h1, 200),
       metaDescription: cleanGeneratedText(article.metaDescription, 320),
-      content: sanitizeGeneratedHtml(cleanGeneratedText(article.content, 30000)),
+      content: sanitizeGeneratedHtml(cleanGeneratedText(article.content, 30000)) + '<p><a href="' + escapeHtmlAttribute(affiliateLink) + '" rel="nofollow sponsored" target="_blank">Consultar oferta</a></p>',
       tags: stringArray(article.tags, 12, 60),
     };
     const pinterestPin = {
