@@ -269,7 +269,7 @@ describe('RB Factory Sites production flow', () => {
       { city: 'A'.repeat(101), segment: 'pizzaria', state: 'MG' },
       { city: 'Poços de Caldas', segment: 'B'.repeat(81), state: 'MG' },
       { city: 'Poços de Caldas', segment: 'pizzaria', state: 'MG1' },
-      { city: 'Poços\\n de Caldas', segment: 'pizzaria', state: 'MG' },
+      { city: 'Poços\n de Caldas', segment: 'pizzaria', state: 'MG' },
     ];
     for (const body of cases) {
       const res = response();
