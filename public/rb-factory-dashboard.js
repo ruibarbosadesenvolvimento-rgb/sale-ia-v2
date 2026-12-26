@@ -226,6 +226,47 @@
     }
   }
 
+  async function loadHunterLeads() {
+    const button = $('hpLoadLeads');
+    const output = $('hpSavedLeads');
+    if (!button || !output) return;
+    button.disabled = true;
+    output.textContent = 'Carregando leads salvos…';
+    try {
+      const params = new URLSearchParams();
+      const segment = $('hpSegment')?.value.trim() || '';
+      const city = $('hpCity')?.value.trim() || '';
+      const state = $('hpState')?.value.trim().toUpperCase() || '';
+      if (segment) params.set('segment', segment);
+      if (city) params.set('city', city);
+      if (state) params.set('state', state);
+      params.set('page', '1');
+      params.set('limit', '50');
+
+      const response = await apiFetch(API + '/hunter/businesses?' + params.toString(), { method: 'GET' });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
+      const result = data.data || {};
+      const items = Array.isArray(result.businesses) ? result.businesses : [];
+      if (!items.length) {
+        output.innerHTML = '<div class="empty">Nenhum lead genérico encontrado com esses filtros.</div>';
+        return;
+      }
+      output.innerHTML = '<div style="font-size:11px;margin-bottom:8px;color:#68707d">' +
+        escapeHtml(result.total) + ' leads encontrados · exibindo até ' + escapeHtml(items.length) + '</div>' +
+        '<table style="width:100%;font-size:11px;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px">Empresa</th><th style="text-align:left;padding:6px">Segmento</th><th style="text-align:left;padding:6px">Local</th><th style="text-align:left;padding:6px">Contato</th></tr></thead><tbody>' +
+        items.map(item => '<tr><td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml(item.name || '') + '</td>' +
+          '<td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml(item.segment || item.category || '') + '</td>' +
+          '<td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml([item.city, item.state].filter(Boolean).join('/')) + '</td>' +
+          '<td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml(item.phone || item.email || '—') + '</td></tr>').join('') +
+        '</tbody></table>';
+    } catch (error) {
+      output.textContent = 'Não foi possível carregar os leads: ' + (error?.message || 'HUNTER_LEADS_LIST_FAILED');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function runProspecting(event) {
     if (event) event.preventDefault();
     const button = $('prospectSubmit');
@@ -564,6 +605,7 @@
   bind('btnAdminKey', setAdminKey);
   bind('btnProspect', startProspecting);
   bind('btnHunterProspector', startHunterProspector);
+  bind('hpLoadLeads', loadHunterLeads);
   bind('btnRefresh', refreshAll);
   bind('sellerToggle', toggleSeller);
   bind('sellerCommandToggle', toggleSeller);
@@ -578,6 +620,7 @@
   window.closeHunterProspector = closeHunterProspector;
   window.toggleHunterSegment = toggleHunterSegment;
   window.runHunterProspector = runHunterProspector;
+  window.loadHunterLeads = loadHunterLeads;
   window.closeProspecting = closeProspecting;
   window.runProspecting = runProspecting;
   window.openProspects = openProspects;
