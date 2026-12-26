@@ -20,6 +20,10 @@ import { BraipAPI } from '../src/modules/afiliados-ia/integrations/braip.api';
 import { ClickbankAPI } from '../src/modules/afiliados-ia/integrations/clickbank.api';
 import { HunterService } from '../src/modules/afiliados-ia/services/hunter.service';
 
+const kiwifyProvider = (KiwifyAPI as jest.Mock).mock.results[0].value;
+const braipProvider = (BraipAPI as jest.Mock).mock.results[0].value;
+const clickbankProvider = (ClickbankAPI as jest.Mock).mock.results[0].value;
+
 describe('Affiliate Hunter data integrity', () => {
   let service: HunterService;
   let kiwify: any;
@@ -29,9 +33,9 @@ describe('Affiliate Hunter data integrity', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     service = new HunterService();
-    kiwify = (KiwifyAPI as jest.Mock).mock.results.slice(-1)[0].value;
-    braip = (BraipAPI as jest.Mock).mock.results.slice(-1)[0].value;
-    clickbank = (ClickbankAPI as jest.Mock).mock.results.slice(-1)[0].value;
+    kiwify = kiwifyProvider;
+    braip = braipProvider;
+    clickbank = clickbankProvider;
     (prisma.afiliadoProduto.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.afiliadoProduto.create as jest.Mock).mockImplementation(async ({ data }: any) => ({ id: data.produtoIdExterno, ...data }));
   });
