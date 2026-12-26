@@ -158,7 +158,9 @@ async function publishYouTube(post: SocialPost, account: SocialAccount, token: s
   if (contentLength && contentLength > maxBytes) throw new Error('O vídeo excede o limite configurado para upload do YouTube.');
   const bytes = Buffer.from(await mediaResponse.arrayBuffer());
   if (bytes.length > maxBytes) throw new Error('O vídeo excede o limite configurado para upload do YouTube.');
-  const metadata = { snippet: { title: titleOf(post), description: post.caption, tags: (post.hashtags || '').split(/\s+/).filter(tag => tag.startsWith('#')).map(tag => tag.slice(1)).slice(0, 30), categoryId: '22' }, status: { privacyStatus: process.env.SOCIAL_MEDIA_YOUTUBE_PRIVACY || 'private', containsSyntheticMedia: true } };
+  let postMetadata: any = {};
+  try { postMetadata = JSON.parse(post.metadata || '{}'); } catch {}
+  const metadata = { snippet: { title: titleOf(post), description: post.caption, tags: (post.hashtags || '').split(/\s+/).filter(tag => tag.startsWith('#')).map(tag => tag.slice(1)).slice(0, 30), categoryId: '22' }, status: { privacyStatus: process.env.SOCIAL_MEDIA_YOUTUBE_PRIVACY || 'private', ...(postMetadata.aiGeneratedMedia === true ? { containsSyntheticMedia: true } : {}) } };
   const initUrl = new URL('https://www.googleapis.com/upload/youtube/v3/videos');
   initUrl.searchParams.set('uploadType', 'resumable');
   initUrl.searchParams.set('part', 'snippet,status');
