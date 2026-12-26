@@ -18,8 +18,8 @@ function sendError(res: Response, error: unknown) {
 }
 
 export const shopeeSellerController = {
-  start(_req: Request, res: Response) {
-    try { return res.json({ success: true, authorizationUrl: shopeeSellerAuthService.createAuthorizationUrl() }); }
+  async start(_req: Request, res: Response) {
+    try { return res.json({ success: true, authorizationUrl: await shopeeSellerAuthService.createAuthorizationUrl() }); }
     catch (error) { return sendError(res, error); }
   },
 
