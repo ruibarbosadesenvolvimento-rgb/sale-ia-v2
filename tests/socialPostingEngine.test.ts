@@ -90,6 +90,19 @@ describe('Social Auto Post Engine safety and state', () => {
     expect(job.attempts).toBe(1);
   });
 
+  it('blocks TikTok delivery unless explicit consent was recorded during approval', async () => {
+    preparePostingJob();
+    dbPost.platform = 'TIKTOK';
+    job.socialAccount.platform = 'TIKTOK';
+    dbPost.metadata = null;
+    job.approvedContent = stablePostContent(dbPost);
+    job.contentHash = hashPostContent(dbPost);
+    await expect(processPostingJob('job-1')).resolves.toEqual({ status: 'NOT_CLAIMED' });
+    expect(job.status).toBe('PERMANENT');
+    expect(dbPost.status).toBe('PERMANENT');
+    expect(mockAdapter.publish).not.toHaveBeenCalled();
+  });
+
   it('does not re-send PROCESSING or UNKNOWN_DELIVERY jobs', async () => {
     preparePostingJob('PROCESSING');
     await expect(processPostingJob('job-1')).resolves.toEqual({ status: 'NOT_CLAIMED' });
@@ -146,6 +159,17 @@ describe('Social Auto Post Engine safety and state', () => {
     await expect(updatePostingDraft('job-1', { caption: 'silent rewrite' })).rejects.toThrow('APPROVED_CONTENT_IMMUTABLE');
     expect(job.contentHash).toBe(approvedHash);
     expect(dbPost.caption).toBe('Approved caption');
+  });
+
+  it('requires and records explicit TikTok consent before approval', async () => {
+    preparePostingJob('DRAFT');
+    dbPost.platform = 'TIKTOK';
+    job.socialAccount.platform = 'TIKTOK';
+    job.approvedAt = null;
+    await expect(approvePostingJob('job-1', 'operator')).rejects.toThrow('TIKTOK_EXPLICIT_CONSENT_REQUIRED');
+    await approvePostingJob('job-1', 'operator', { tiktokConsent: true });
+    expect(JSON.parse(dbPost.metadata).tiktokConsentAt).toBeTruthy();
+    expect(job.status).toBe('APPROVED');
   });
 
   it('records only published evidence and distinguishes failure classes', async () => {
