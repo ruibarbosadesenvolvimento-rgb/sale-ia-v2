@@ -2,6 +2,16 @@ import { createHmac } from 'crypto';
 
 const BASE_URL = 'https://partner.shopeemobile.com';
 
+export interface ShopeeSellerCredentials {
+  partnerId: number;
+  partnerKey: string;
+  shopId: number;
+  accessToken: string;
+  refreshToken?: string;
+  accessTokenExpiresAt?: number;
+  refreshTokenExpiresAt?: number;
+}
+
 function positiveInteger(value: string): number | null {
   if (!/^\d+$/.test(value.trim())) return null;
   const parsed = Number(value);
@@ -9,10 +19,11 @@ function positiveInteger(value: string): number | null {
 }
 
 export class ShopeeSellerOpenApi {
-  private get partnerId() { return positiveInteger(String(process.env.SHOPEE_PARTNER_ID || '')); }
-  private get partnerKey() { return String(process.env.SHOPEE_PARTNER_KEY || '').trim(); }
-  private get shopId() { return positiveInteger(String(process.env.SHOPEE_SHOP_ID || '')); }
-  private get accessToken() { return String(process.env.SHOPEE_ACCESS_TOKEN || '').trim(); }
+  constructor(private readonly credentials?: ShopeeSellerCredentials) {}
+  private get partnerId() { return this.credentials?.partnerId ?? positiveInteger(String(process.env.SHOPEE_PARTNER_ID || '')); }
+  private get partnerKey() { return this.credentials?.partnerKey ?? String(process.env.SHOPEE_PARTNER_KEY || '').trim(); }
+  private get shopId() { return this.credentials?.shopId ?? positiveInteger(String(process.env.SHOPEE_SHOP_ID || '')); }
+  private get accessToken() { return this.credentials?.accessToken ?? String(process.env.SHOPEE_ACCESS_TOKEN || '').trim(); }
 
   isConfigured(): boolean {
     return Boolean(this.partnerId && this.partnerKey && this.partnerKey.length >= 8 &&
