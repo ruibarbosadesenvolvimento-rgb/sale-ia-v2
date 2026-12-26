@@ -1868,6 +1868,7 @@ model SocialWorkspace {
   posts    SocialPost[]
   automationRuns SocialAutomationRun[]
   brands SocialBrand[]
+  ebookCalendarImports FactoryEbookCalendarImport[]
 
   @@index([active, updatedAt])
 }
@@ -2069,4 +2070,17 @@ model SocialPostMetric {
 
   @@index([jobId, observedAt])
   @@index([metric, observedAt])
+}
+
+model FactoryEbookCalendarImport {
+  id          String   @id @default(uuid())
+  workspaceId String
+  workspace   SocialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  importKey   String   @unique
+  bookTitle   String
+  bookTheme   String
+  postCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
 }
