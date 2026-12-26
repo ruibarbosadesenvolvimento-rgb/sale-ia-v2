@@ -19,7 +19,7 @@ export const rbFactorySitesPipelineController = {
         return res.status(400).json({ success: false, error: 'CITY_AND_SEGMENT_REQUIRED' });
       }
       if (city.length > 100 || segment.length > 80 || !/^[A-Z]{2}$/.test(state) ||
-          /[\\u0000-\\u001f\\u007f]/.test(city) || /[\\u0000-\\u001f\\u007f]/.test(segment)) {
+          /[\u0000-\u001f\u007f]/.test(city) || /[\u0000-\u001f\u007f]/.test(segment)) {
         return res.status(400).json({ success: false, error: 'INVALID_PROSPECT_SEARCH_INPUT' });
       }
 
