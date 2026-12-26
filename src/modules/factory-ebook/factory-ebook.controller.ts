@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import * as path from 'node:path';
+import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { AmazonExpertService } from './services/amazon-expert.service';
 import { PDFGeneratorService } from './services/pdf-generator.service';
@@ -31,6 +32,35 @@ function publicPdfPayload(result: any) {
     metadata,
   };
 }
+
+
+export const statusFactoryEbook = async (_req: Request, res: Response) => {
+  const outputDir = path.resolve(process.cwd(), 'output', 'factory-ebook');
+  let outputWritable = false;
+  try { fs.accessSync(outputDir, fs.constants.W_OK); outputWritable = true; } catch { /* directory may be created on first generation */ }
+  let databaseAvailable = false;
+  try { await prisma.$queryRaw\`SELECT 1\`; databaseAvailable = true; } catch { databaseAvailable = false; }
+  const imageProviderConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const status = !databaseAvailable ? 'DEGRADED' : !outputWritable ? 'READY_FOR_CONFIGURATION' : imageProviderConfigured ? 'READY_FOR_CONFIGURATION' : 'AI_NOT_CONFIGURED';
+  return res.json({
+    sucesso: databaseAvailable,
+    module: 'factory-ebook',
+    status,
+    capabilities: {
+      imageGeneration: imageProviderConfigured,
+      pdfInteriorGeneration: true,
+      kdpMetadataPreparation: true,
+      directKdpUpload: false,
+      socialCalendarDraftImport: databaseAvailable,
+    },
+    storage: { outputDirectoryWritable: outputWritable, createdOnFirstGeneration: !outputWritable },
+    requirements: [
+      ...(!imageProviderConfigured ? ['GEMINI_API_KEY'] : []),
+      ...(!outputWritable ? ['Permissão de escrita em output/factory-ebook'] : []),
+      ...(!databaseAvailable ? ['Conectividade com banco de dados'] : []),
+    ],
+  });
+};
 
 export const analisarNichoAmazon = async (req: Request, res: Response) => {
   const nicho = text(req.params.nicho, 120);
