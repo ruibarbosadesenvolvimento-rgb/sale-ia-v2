@@ -67,6 +67,12 @@ describe('RB Factory Sites production flow', () => {
       body: { city: 'Pocos de Caldas', segment: 'pizzaria' },
     } as any, res);
 
+    expect(mockDb.websiteProspect.findMany).toHaveBeenCalledWith({
+      where: {
+        searchId: 'search-1',
+        websiteOpportunityStatus: { in: ['NO_WEBSITE', 'WEBSITE_OFFLINE', 'WEBSITE_BROKEN', 'WEBSITE_OUTDATED', 'WEBSITE_NEEDS_IMPROVEMENT'] },
+      },
+    });
     expect(websiteProspectorService.searchProspects).toHaveBeenCalledWith(expect.objectContaining({
       city: 'Pocos de Caldas', niche: 'pizzaria',
     }));
