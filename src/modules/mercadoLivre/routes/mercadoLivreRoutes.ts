@@ -43,6 +43,7 @@ import {
 } from '../controllers/dropshippingController';
 import { collectDropshippingTrends, getDropshippingTrendChanges, getDropshippingTrendsHistory } from '../controllers/dropshippingTrendsController';
 import { mercadoLivreAdminGuard } from '../middleware/adminGuard';
+import { shopeeSellerController } from '../controllers/shopeeSellerController';
 import { rateLimit } from '../../../middlewares/security';
 
 const router = Router();
@@ -71,6 +72,9 @@ router.post('/webhooks/recover', rateLimit({ name: 'mercado-livre-missed-feeds-r
 // Estes endpoints calculam scores; não publicam anúncios nem criam pedidos.
 router.get('/dropshipping/rules', getDropshippingRules);
 router.get('/dropshipping/providers/status', getDropshippingProviderReadiness);
+router.get('/dropshipping/shopee-seller/status', shopeeSellerController.status);
+router.get('/dropshipping/shopee-seller/shop', shopeeSellerController.shop);
+router.post('/dropshipping/shopee-seller/items', shopeeSellerController.items);
 router.get('/dropshipping/dashboard/summary', getDropshippingDashboardSummary);
 router.get('/dropshipping/research/marketplace', searchDropshippingMarketplace);
 router.post('/dropshipping/trends/collect', collectDropshippingTrends);
