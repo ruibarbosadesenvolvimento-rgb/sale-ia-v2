@@ -152,6 +152,15 @@ export const gerarCalendarioSocial = async (req: Request, res: Response) => {
   }
 };
 
+export const baixarLivroPDF = async (req: Request, res: Response) => {
+  const fileName = text(req.params.fileName, 180);
+  const filePath = pdfGenerator.obterPdfParaDownload(fileName);
+  if (!filePath) return res.status(404).json({ sucesso: false, erro: 'FACTORY_EBOOK_PDF_NOT_FOUND' });
+  return res.download(filePath, fileName, error => {
+    if (error && !res.headersSent) res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_DOWNLOAD_FAILED' });
+  });
+};
+
 export const listarLivrosGerados = async (_req: Request, res: Response) => {
   try {
     return res.json({ sucesso: true, livros: await pdfGenerator.listarLivrosGerados() });
