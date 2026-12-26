@@ -184,7 +184,7 @@ export const importarCalendarioSocial = async (req: Request, res: Response) => {
       platform: item.dia % 2 === 0 ? 'TIKTOK' : 'INSTAGRAM',
       contentType: 'TEXT',
       title: String(metadataLivro.titulo).trim().slice(0, 200),
-      caption: (item.hook + '\\n\\n' + item.legenda).slice(0, 5000),
+      caption: (item.hook + '\n\n' + item.legenda).slice(0, 5000),
       hashtags: item.hashtags,
       status: 'DRAFT',
       metadata: JSON.stringify({ source: 'factory-ebook-calendar', bookTitle: String(metadataLivro.titulo).trim().slice(0, 200), bookTheme: String(metadataLivro.tema).trim().slice(0, 120), day: item.dia, suggestedPlatform: item.plataforma }),
