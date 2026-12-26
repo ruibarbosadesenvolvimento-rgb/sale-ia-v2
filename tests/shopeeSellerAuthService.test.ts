@@ -1,6 +1,6 @@
 import { createHmac } from 'crypto';
 
-const stored: { value?: any } = {};
+const mockStored: { value?: any } = {};
 jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
   prisma: {
     affiliateNetwork: {
@@ -10,10 +10,10 @@ jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
 }));
 jest.mock('../src/services/affiliateNetworkSecurityService', () => ({
   affiliateNetworkSecurityService: {
-    setCredentials: jest.fn(async (_id: string, value: unknown) => { stored.value = value; }),
+    setCredentials: jest.fn(async (_id: string, value: unknown) => { mockStored.value = value; }),
     getCredentials: jest.fn(async () => {
-      if (!stored.value) throw new Error('CREDENTIALS_NOT_CONFIGURED');
-      return stored.value;
+      if (!mockStored.value) throw new Error('CREDENTIALS_NOT_CONFIGURED');
+      return mockStored.value;
     }),
   },
 }));
@@ -26,7 +26,7 @@ describe('Shopee Seller OAuth and token rotation', () => {
   let fetchMock: jest.SpyInstance;
 
   beforeEach(() => {
-    stored.value = undefined;
+    mockStored.value = undefined;
     process.env.SHOPEE_PARTNER_ID = '123456';
     process.env.SHOPEE_PARTNER_KEY = 'partner-secret-key';
     process.env.SHOPEE_SELLER_REDIRECT_URI = 'https://example.com/api/mercadolivre/dropshipping/shopee-seller/oauth/callback';
@@ -56,7 +56,7 @@ describe('Shopee Seller OAuth and token rotation', () => {
 
     await expect(shopeeSellerAuthService.completeAuthorization('oauth-code-123456', 987654, state))
       .resolves.toEqual({ shopId: 987654, connected: true });
-    expect(stored.value).toMatchObject({
+    expect(mockStored.value).toMatchObject({
       partnerId: 123456, partnerKey: 'partner-secret-key', shopId: 987654,
       accessToken: 'access-1', refreshToken: 'refresh-1',
     });
@@ -66,7 +66,7 @@ describe('Shopee Seller OAuth and token rotation', () => {
   });
 
   it('rotates and persists both tokens when the access token is near expiry', async () => {
-    stored.value = {
+    mockStored.value = {
       partnerId: 123456, partnerKey: 'partner-secret-key', shopId: 987654,
       accessToken: 'old-access', refreshToken: 'old-refresh',
       accessTokenExpiresAt: Date.now() - 1000,
@@ -80,14 +80,14 @@ describe('Shopee Seller OAuth and token rotation', () => {
     const result = await shopeeSellerAuthService.getValidTokens();
     expect(result.accessToken).toBe('new-access');
     expect(result.refreshToken).toBe('new-refresh');
-    expect(stored.value.accessToken).toBe('new-access');
-    expect(stored.value.refreshToken).toBe('new-refresh');
+    expect(mockStored.value.accessToken).toBe('new-access');
+    expect(mockStored.value.refreshToken).toBe('new-refresh');
     const [requestUrl] = fetchMock.mock.calls[0];
     expect(new URL(String(requestUrl)).pathname).toBe('/api/v2/auth/access_token/get');
   });
 
   it('requires reauthorization after refresh token expiry without calling Shopee', async () => {
-    stored.value = {
+    mockStored.value = {
       partnerId: 123456, partnerKey: 'partner-secret-key', shopId: 987654,
       accessToken: 'old-access', refreshToken: 'expired-refresh',
       accessTokenExpiresAt: Date.now() - 1000,
