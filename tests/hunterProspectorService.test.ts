@@ -1,11 +1,19 @@
-jest.mock('../src/services/prospecting/providers/businessProspectingManager', () => ({
-  businessProspectingManager: { getActiveProvider: jest.fn(() => ({ name: 'OPEN_PLACES' })) },
+jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
+  prisma: {
+    business: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+  },
 }));
-
+jest.mock('../src/services/prospecting/providers/businessProspectingManager', () => ({
+  businessProspectingManager: {
+    getActiveProvider: jest.fn(() => ({ name: 'OPEN_PLACES' })),
+    searchBusinesses: jest.fn(),
+  },
+}));
 jest.mock('../src/services/prospecting/websiteProspectorService', () => ({
   websiteProspectorService: { searchProspects: jest.fn() },
 }));
 
+import { prisma } from '../src/modules/mercadoLivre/lib/prisma';
 import { businessProspectingManager } from '../src/services/prospecting/providers/businessProspectingManager';
 import { websiteProspectorService } from '../src/services/prospecting/websiteProspectorService';
 import { hunterProspectorService } from '../src/services/hunterProspectorService';
@@ -14,6 +22,10 @@ describe('Hunter Prospector modes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (businessProspectingManager.getActiveProvider as jest.Mock).mockReturnValue({ name: 'OPEN_PLACES' });
+    (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({ provider: 'OPEN_PLACES', businesses: [] });
+    (prisma.business.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.business.create as jest.Mock).mockImplementation(async ({ data }: any) => ({ id: 'business-1', ...data }));
+    (prisma.business.update as jest.Mock).mockImplementation(async ({ where, data }: any) => ({ id: where.id, ...data }));
   });
 
   it('searches all niches for website clients by default', async () => {
@@ -24,14 +36,49 @@ describe('Hunter Prospector modes', () => {
     }));
     expect(result.mode).toBe('WEBSITE_CLIENTS');
     expect(result.totalQualified).toBe(8);
+    expect(businessProspectingManager.searchBusinesses).not.toHaveBeenCalled();
   });
 
-  it('searches only the selected segment and clamps the result limit', async () => {
-    (websiteProspectorService.searchProspects as jest.Mock).mockResolvedValue({ totalFound: 5 });
-    await hunterProspectorService.search({ mode: 'SEGMENT_REGION', segment: 'Clínicas', city: 'Vitória', state: 'ES', maxResults: 1000 });
-    expect(websiteProspectorService.searchProspects).toHaveBeenCalledWith(expect.objectContaining({
+  it('stores generic segment-region prospects in the Business table', async () => {
+    (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({
+      provider: 'OPEN_PLACES',
+      businesses: [
+        { name: 'Clínica Exemplo', category: 'Clínica', city: 'Vitória', state: 'ES', phone: '2733334444' },
+        { name: 'Clínica Exemplo', category: 'Clínica', city: 'Vitória', state: 'ES', phone: '2733334444' },
+      ],
+    });
+
+    const result = await hunterProspectorService.search({
+      mode: 'SEGMENT_REGION', segment: 'Clínicas', city: 'Vitória', state: 'ES', maxResults: 1000,
+    });
+
+    expect(businessProspectingManager.searchBusinesses).toHaveBeenCalledWith(expect.objectContaining({
       niche: 'Clínicas', city: 'Vitória', region: 'Vitória', state: 'ES', maxResults: 100,
     }));
+    expect(prisma.business.create).toHaveBeenCalledTimes(1);
+    expect(result.totalFound).toBe(2);
+    expect(result.totalCreated).toBe(1);
+    expect(result.totalDuplicates).toBe(1);
+    expect(websiteProspectorService.searchProspects).not.toHaveBeenCalled();
+  });
+
+  it('updates an existing generic business without erasing known contact data', async () => {
+    (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({
+      provider: 'OPEN_PLACES',
+      businesses: [{ name: 'Empresa Existente', city: 'Campinas', state: 'SP', phone: null, website: null }],
+    });
+    (prisma.business.findFirst as jest.Mock).mockResolvedValue({
+      id: 'existing-1', name: 'Empresa Existente', city: 'Campinas', state: 'SP',
+      phone: '19999990000', website: 'https://empresa.example', category: 'Serviços',
+    });
+
+    const result = await hunterProspectorService.search({ mode: 'SEGMENT_REGION', segment: 'Serviços', city: 'Campinas', state: 'SP' });
+
+    expect(prisma.business.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'existing-1' },
+      data: expect.objectContaining({ phone: '19999990000', website: 'https://empresa.example', category: 'Serviços' }),
+    }));
+    expect(result.totalUpdated).toBe(1);
   });
 
   it('fails fast when no real prospecting provider is configured', async () => {
@@ -39,6 +86,7 @@ describe('Hunter Prospector modes', () => {
     await expect(hunterProspectorService.search({ mode: 'WEBSITE_CLIENTS', region: 'Brasil' }))
       .rejects.toThrow('PROSPECTING_NOT_CONFIGURED');
     expect(websiteProspectorService.searchProspects).not.toHaveBeenCalled();
+    expect(businessProspectingManager.searchBusinesses).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown mode', async () => {
