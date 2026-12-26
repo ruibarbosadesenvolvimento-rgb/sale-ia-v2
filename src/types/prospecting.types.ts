@@ -56,6 +56,10 @@ export interface BusinessSearchResult {
   providerSearchId?: string;
   totalFound: number;
   businesses: FoundBusiness[];
+  requestedLimit?: number;
+  appliedLimit?: number;
+  providerLimit?: number;
+  truncated?: boolean;
 }
 
 export interface FoundBusiness {
