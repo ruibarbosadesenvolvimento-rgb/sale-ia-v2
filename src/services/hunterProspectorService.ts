@@ -24,6 +24,33 @@ function normalize(value: string): string {
 }
 
 export class HunterProspectorService {
+  async listBusinesses(filters: { segment?: unknown; city?: unknown; state?: unknown; search?: unknown; page?: unknown; limit?: unknown } = {}) {
+    const pageValue = Number(filters.page);
+    const limitValue = Number(filters.limit);
+    const page = Number.isFinite(pageValue) ? Math.min(100000, Math.max(1, Math.floor(pageValue))) : 1;
+    const limit = Number.isFinite(limitValue) ? Math.min(100, Math.max(1, Math.floor(limitValue))) : 50;
+    const where: any = {};
+    const segment = clean(filters.segment, 100);
+    const city = clean(filters.city, 120);
+    const state = clean(filters.state, 60);
+    const search = clean(filters.search, 160);
+    if (segment) where.segment = { contains: segment };
+    if (city) where.city = { contains: city };
+    if (state) where.state = state;
+    if (search) where.name = { contains: search };
+
+    const [businesses, total] = await Promise.all([
+      prisma.business.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.business.count({ where }),
+    ]);
+    return { businesses, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
   async search(input: HunterProspectingInput) {
     const mode = clean(input?.mode, 40).toUpperCase() as HunterProspectingMode;
     if (!['WEBSITE_CLIENTS', 'SEGMENT_REGION'].includes(mode)) {
