@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import * as path from 'node:path';
 import { AmazonExpertService } from './services/amazon-expert.service';
 import { PDFGeneratorService } from './services/pdf-generator.service';
 import { GeminiImageService } from './services/gemini-image.service';
@@ -13,6 +14,20 @@ const socialPublisher = new SocialPublisherService();
 
 const text = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
+
+function publicPdfPayload(result: any) {
+  if (!result?.sucesso || typeof result.pdfPath !== 'string') return result;
+  const fileName = path.basename(result.pdfPath);
+  const metadata = result.metadata && typeof result.metadata === 'object'
+    ? { ...result.metadata, arquivoPDF: fileName, arquivoCapaSeparado: result.metadata.arquivoCapaSeparado ? path.basename(String(result.metadata.arquivoCapaSeparado)) : null }
+    : result.metadata;
+  return {
+    sucesso: true,
+    arquivoPDF: fileName,
+    downloadEndpoint: `/livro/${encodeURIComponent(fileName)}/download`,
+    metadata,
+  };
+}
 
 export const analisarNichoAmazon = async (req: Request, res: Response) => {
   const nicho = text(req.params.nicho, 120);
@@ -44,7 +59,7 @@ export const gerarLivroPDF = async (req: Request, res: Response) => {
     const tema = text((config as any).tema, 120);
     if (!titulo || !tema) return res.status(400).json({ sucesso: false, erro: 'Titulo e tema obrigatorios' });
     const result: any = await pdfGenerator.gerarLivroColorir({ ...(config as any), titulo, tema });
-    return result?.sucesso ? res.json(result) : res.status(422).json(result);
+    return result?.sucesso ? res.json(publicPdfPayload(result)) : res.status(422).json(result);
   } catch (error: unknown) {
     console.error('[Factory Ebook] PDF error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_PDF_FAILED' });
@@ -102,7 +117,7 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
       imagens
     });
     const sucesso = Boolean((resultado as any)?.sucesso);
-    return res.status(sucesso ? 200 : 422).json({ sucesso, etapa: 'pdf', dados: resultado, imagensGeradas: imagens.length });
+    return res.status(sucesso ? 200 : 422).json({ sucesso, etapa: 'pdf', dados: publicPdfPayload(resultado), imagensGeradas: imagens.length });
   } catch (error: unknown) {
     console.error('[Factory Ebook] Complete book error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_COMPLETE_FAILED' });
@@ -163,7 +178,13 @@ export const baixarLivroPDF = async (req: Request, res: Response) => {
 
 export const listarLivrosGerados = async (_req: Request, res: Response) => {
   try {
-    return res.json({ sucesso: true, livros: await pdfGenerator.listarLivrosGerados() });
+    const livros = await pdfGenerator.listarLivrosGerados() as any[];
+    const publicBooks = livros.map(book => {
+      const fileName = typeof book?.arquivoPDF === 'string' ? path.basename(book.arquivoPDF) : null;
+      return { ...book, arquivoPDF: fileName, downloadEndpoint: fileName ? `/livro/${encodeURIComponent(fileName)}/download` : null,
+        arquivoCapaSeparado: book?.arquivoCapaSeparado ? path.basename(String(book.arquivoCapaSeparado)) : null };
+    });
+    return res.json({ sucesso: true, livros: publicBooks });
   } catch (error: unknown) {
     console.error('[Factory Ebook] List books error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_LIST_FAILED' });
