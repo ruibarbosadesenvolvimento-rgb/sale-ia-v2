@@ -107,13 +107,17 @@ export async function regeneratePostingDraft(jobId: string) {
   });
 }
 
-export async function approvePostingJob(jobId: string, approvedBy: string) {
+export async function approvePostingJob(jobId: string, approvedBy: string, options: { tiktokConsent?: boolean } = {}) {
   if (!approvedBy.trim()) throw new Error('APPROVER_REQUIRED');
   return prisma.$transaction(async tx => {
     const job = await tx.socialPostJob.findUnique({ where: { id: jobId }, include: { post: true, socialAccount: true } });
     if (!job) throw new Error('SOCIAL_POST_JOB_NOT_FOUND');
     if (job.status !== 'DRAFT') throw new Error('JOB_NOT_APPROVABLE');
     if (!job.post.caption.trim()) throw new Error('POST_CONTENT_REQUIRED');
+    let postMetadata: Record<string, any> = {};
+    try { postMetadata = JSON.parse(job.post.metadata || '{}'); } catch {}
+    if (job.post.platform === 'TIKTOK' && options.tiktokConsent !== true) throw new Error('TIKTOK_EXPLICIT_CONSENT_REQUIRED');
+    if (job.post.platform === 'TIKTOK') postMetadata.tiktokConsentAt = new Date().toISOString();
     const approvedContent = stablePostContent(job.post);
     const contentHash = hashPostContent(job.post);
     const changed = await tx.socialPostJob.updateMany({
@@ -121,7 +125,7 @@ export async function approvePostingJob(jobId: string, approvedBy: string) {
       data: { status: 'APPROVED', approvedAt: new Date(), approvedBy: approvedBy.slice(0, 160), approvedContent, contentHash },
     });
     if (!changed.count) throw new Error('JOB_NOT_APPROVABLE');
-    await tx.socialPost.update({ where: { id: job.postId }, data: { status: 'APPROVED' } });
+    await tx.socialPost.update({ where: { id: job.postId }, data: { status: 'APPROVED', ...(job.post.platform === 'TIKTOK' ? { metadata: JSON.stringify(postMetadata) } : {}) } });
     await tx.socialPublishLog.create({ data: {
       postId: job.postId, platform: job.post.platform, outcome: 'APPROVED',
       message: `Approved by ${approvedBy.slice(0, 160)}; content hash ${contentHash}`,
@@ -158,6 +162,13 @@ export async function processPostingJob(jobId: string) {
     const job = await tx.socialPostJob.findUnique({ where: { id: jobId }, include: { post: true, socialAccount: true } });
     if (!job || !['APPROVED', 'TRANSIENT'].includes(job.status)) return null;
     if (job.nextAttemptAt && job.nextAttemptAt > new Date()) return null;
+    let postMetadata: Record<string, any> = {};
+    try { postMetadata = JSON.parse(job.post.metadata || '{}'); } catch {}
+    if (job.post.platform === 'TIKTOK' && (typeof postMetadata.tiktokConsentAt !== 'string' || !Number.isFinite(Date.parse(postMetadata.tiktokConsentAt)))) {
+      await tx.socialPostJob.update({ where: { id: job.id }, data: { status: 'PERMANENT', lastError: 'Explicit TikTok publication consent is missing; publication blocked.' } });
+      await tx.socialPost.update({ where: { id: job.postId }, data: { status: 'PERMANENT', lastError: 'Explicit TikTok publication consent is missing; publication blocked.' } });
+      return null;
+    }
     if (job.attempts >= job.maxAttempts) {
       await tx.socialPostJob.update({ where: { id: job.id }, data: { status: 'PERMANENT', lastError: 'Automatic retry limit reached.' } });
       await tx.socialPost.update({ where: { id: job.postId }, data: { status: 'PERMANENT', lastError: 'Automatic retry limit reached.' } });
