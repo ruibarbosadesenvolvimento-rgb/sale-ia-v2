@@ -3,10 +3,11 @@ import axios from 'axios';
 export class ClickbankAPI {
   private developerKey = process.env.CLICKBANK_DEV_KEY || '';
   private affiliateKey = process.env.CLICKBANK_AFFILIATE_KEY || '';
+  private affiliateNickname = process.env.CLICKBANK_AFFILIATE_NICKNAME || '';
 
   async buscarProdutosCampeoesInternacionais() {
-    if (!this.developerKey || !this.affiliateKey) {
-      console.log('[Clickbank] Chaves nao configuradas no .env. Pulando busca.');
+    if (!this.developerKey || !this.affiliateKey || !this.affiliateNickname) {
+      console.log('[Clickbank] Chaves de API ou apelido de afiliado nao configurados. Pulando busca.');
       return [];
     }
 
@@ -30,18 +31,21 @@ export class ClickbankAPI {
 
       for (const item of data) {
         const comissaoPercentual = item.commissionPercentage || 0;
-        const preco = item.averageEarningsPerSale || 0; // Estimativa em USD
+        const preco = Number(item.price);
+        const currency = String(item.currency || '').toUpperCase();
+        const vendor = String(item.vendor || '').trim().toLowerCase();
 
-        if (comissaoPercentual >= 50 && preco >= 20) {
+        // The catalogue stores BRL prices. Average earnings are commissions, not product prices.
+        if (comissaoPercentual >= 50 && preco > 0 && currency === 'BRL' && /^[a-z0-9-]{2,80}$/.test(vendor)) {
           produtos.push({
             plataforma: 'clickbank',
-            produtoIdExterno: item.vendor || 'cb_' + Date.now(),
-            nome: item.vendor + ' - ' + (item.category || 'Health'),
+            produtoIdExterno: vendor,
+            nome: vendor + ' - ' + (item.category || 'Health'),
             categoria: 'saude',
             tipo: 'digital',
-            preco: preco * 5.5, // Conversao aproximada USD -> BRL para score
+            preco,
             comissaoPercentual: comissaoPercentual,
-            linkAfiliado: 'https://' + (this.affiliateKey || 'SEU_APE') + '.' + (item.vendor || 'vendor') + '.hop.clickbank.net',
+            linkAfiliado: 'https://' + this.affiliateNickname.toLowerCase() + '.' + vendor + '.hop.clickbank.net',
             thumbnail: '',
             temperatura: item.popularityRank || 50,
             score: this.calcularScore(preco, comissaoPercentual, item.popularityRank || 50),
