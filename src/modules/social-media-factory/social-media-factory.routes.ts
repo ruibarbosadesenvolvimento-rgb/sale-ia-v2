@@ -143,7 +143,7 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
     }
     const needsImage = autoPublishPlatforms.some(platform => ['INSTAGRAM', 'FACEBOOK', 'GOOGLE_BUSINESS', 'PINTEREST'].includes(platform));
     const needsVideo = autoPublishPlatforms.some(platform => ['TIKTOK', 'YOUTUBE'].includes(platform));
-    if (needsImage && String(process.env.SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED).toLowerCase() !== 'true') return res.status(409).json({ error: 'Habilite SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED=true para os canais selecionados.' });
+    if ((needsImage || needsVideo) && (String(process.env.SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED).toLowerCase() !== 'true' || !process.env.OPENAI_API_KEY)) return res.status(409).json({ error: 'Configure OPENAI_API_KEY e SOCIAL_MEDIA_IMAGE_GENERATION_ENABLED=true para gerar as mídias dos canais selecionados.' });
     if (needsVideo && String(process.env.SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED).toLowerCase() !== 'true') return res.status(409).json({ error: 'Habilite SOCIAL_MEDIA_VIDEO_GENERATION_ENABLED=true para TikTok/YouTube.' });
     if (needsVideo && !(await isVideoRendererAvailable())) return res.status(409).json({ error: 'FFmpeg não está disponível. Configure FFMPEG_PATH ou instale FFmpeg para TikTok/YouTube.' });
     let base: URL;
