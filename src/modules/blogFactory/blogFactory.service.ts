@@ -309,11 +309,11 @@ export class BlogFactoryService {
         data: { status: existing ? 'ARTICLE_CREATED' : 'DISCOVERED' }
       });
     }
-    const research = await this.discoverTrends();
     const aiRequested = String(process.env.BLOG_FACTORY_AI_ENABLED || '').toLowerCase() === 'true';
     const aiAvailable = aiProviderManager.getAvailableProviders().some(provider => provider.available);
     if (aiRequested && !aiAvailable) throw new Error('AI_PROVIDER_NOT_CONFIGURED');
     const aiEnabled = aiRequested && aiAvailable;
+    const research = await this.discoverTrends();
     const maxConfigured = Number(process.env.BLOG_FACTORY_MAX_ARTICLES_PER_CYCLE || 3);
     const maxArticles = Number.isFinite(maxConfigured) ? Math.max(1, Math.min(10, Math.floor(maxConfigured))) : 3;
     const topics = aiEnabled ? await prisma.blogFactoryTopic.findMany({ where: { status: 'DISCOVERED' }, orderBy: [{ trendScore: 'desc' }, { createdAt: 'desc' }], take: maxArticles }) : [];
