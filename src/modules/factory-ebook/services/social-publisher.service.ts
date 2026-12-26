@@ -42,7 +42,7 @@ export class SocialPublisherService {
 
   private getLegenda(tema: string, titulo: string): string {
     return tema === 'Desafio da semana' 
-      ? 'Comente "EU QUERO" que te envio o link do livro completo na Amazon! 🎨👇'
-      : 'Gostou? O livro completo "' + titulo + '" já está disponível na Amazon! Link na bio. 🔗';
+      ? 'Comente "EU QUERO" para receber um aviso quando o livro estiver disponível. 🎨👇'
+      : 'Acompanhe o lançamento de "' + titulo + '". O link oficial será divulgado depois da publicação. 🔗';
   }
 }

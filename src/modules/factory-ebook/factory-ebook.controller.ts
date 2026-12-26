@@ -43,7 +43,8 @@ export const gerarLivroPDF = async (req: Request, res: Response) => {
     const titulo = text((config as any).titulo, 200);
     const tema = text((config as any).tema, 120);
     if (!titulo || !tema) return res.status(400).json({ sucesso: false, erro: 'Titulo e tema obrigatorios' });
-    return res.json(await pdfGenerator.gerarLivroColorir({ ...(config as any), titulo, tema }));
+    const result: any = await pdfGenerator.gerarLivroColorir({ ...(config as any), titulo, tema });
+    return result?.sucesso ? res.json(result) : res.status(422).json(result);
   } catch (error: unknown) {
     console.error('[Factory Ebook] PDF error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_PDF_FAILED' });
@@ -100,7 +101,8 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
       promptsImagem: prompts,
       imagens
     });
-    return res.json({ sucesso: Boolean((resultado as any)?.sucesso), etapa: 'pdf', dados: resultado, imagensGeradas: imagens.length });
+    const sucesso = Boolean((resultado as any)?.sucesso);
+    return res.status(sucesso ? 200 : 422).json({ sucesso, etapa: 'pdf', dados: resultado, imagensGeradas: imagens.length });
   } catch (error: unknown) {
     console.error('[Factory Ebook] Complete book error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_COMPLETE_FAILED' });
@@ -116,7 +118,8 @@ export const gerarImagemComGemini = async (req: Request, res: Response) => {
     const prompt = text((body as any).prompt, 2000);
     const fileName = text((body as any).fileName, 180);
     if (!prompt || !fileName) return res.status(400).json({ sucesso: false, erro: 'Prompt e fileName obrigatorios' });
-    return res.json(await geminiImage.gerarImagemUnica(prompt, fileName));
+    const result = await geminiImage.gerarImagemUnica(prompt, fileName);
+    return result.sucesso ? res.json(result) : res.status(503).json(result);
   } catch (error: unknown) {
     console.error('[Factory Ebook] Image error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_IMAGE_FAILED' });
