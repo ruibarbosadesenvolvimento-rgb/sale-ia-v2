@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { adminAuthorization } from '../../middlewares/security';
 import {
   analisarNichoAmazon, listarTendenciasAmazon, gerarLivroPDF, gerarLivroCompleto,
-  gerarImagemComGemini, prepararUploadAmazon, gerarCalendarioSocial, listarLivrosGerados
+  gerarImagemComGemini, prepararUploadAmazon, gerarCalendarioSocial, listarLivrosGerados, baixarLivroPDF
 } from './factory-ebook.controller';
 
 export const factoryEbookRoutes = Router();
@@ -15,3 +15,4 @@ factoryEbookRoutes.post('/ia/gerar-imagem', gerarImagemComGemini);
 factoryEbookRoutes.post('/amazon/preparar-upload', prepararUploadAmazon);
 factoryEbookRoutes.post('/social/calendario', gerarCalendarioSocial);
 factoryEbookRoutes.get('/livro/listar', listarLivrosGerados);
+factoryEbookRoutes.get('/livro/:fileName/download', baixarLivroPDF);
