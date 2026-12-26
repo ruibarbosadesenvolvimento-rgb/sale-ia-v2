@@ -125,7 +125,7 @@ router.patch('/workspaces/:workspaceId/automation', async (req, res) => {
     ? [...new Set(requestedPlatforms.map((value: unknown) => String(value).trim().toUpperCase()).filter((value: string) => (PLATFORMS as readonly string[]).includes(value)))]
     : Array.isArray(current.autoPublishPlatforms) ? current.autoPublishPlatforms.filter((value: unknown) => (PLATFORMS as readonly string[]).includes(String(value))) : [...PLATFORMS];
   if (Array.isArray(requestedPlatforms) && autoPublishPlatforms.length !== requestedPlatforms.length) return res.status(400).json({ error: 'AUTO_PUBLISH_PLATFORMS_INVALID' });
-  if (autoPublishEnabled && autoPublishPlatforms.length === 0) return res.status(400).json({ error: 'AUTO_PUBLISH_PLATFORMS_REQUIRED' });
+  if (autoGenerateEnabled && autoPublishPlatforms.length === 0) return res.status(400).json({ error: 'AUTO_PUBLISH_PLATFORMS_REQUIRED' });
   if (autoPublishEnabled && !autoGenerateEnabled) return res.status(400).json({ error: 'Ative a geração automática antes de ativar a publicação automática.' });
   if (autoGenerateEnabled && !aiProviderManager.getAvailableProviders().some(provider => provider.available && provider.enabled !== false)) return res.status(409).json({ error: 'Configure ao menos um provedor de IA disponível (Gemini, Groq, Ollama, Qwen ou OpenAI) antes de ativar a geração automática.' });
   if (autoPublishEnabled) {
