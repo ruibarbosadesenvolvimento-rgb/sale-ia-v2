@@ -77,6 +77,10 @@ export class OpenPlacesProvider implements BusinessProspectingProvider {
         providerSearchId: response.data?.meta?.request_id,
         totalFound: businesses.length,
         businesses,
+        requestedLimit: Number.isFinite(requested) ? Math.floor(requested) : 20,
+        appliedLimit: limit,
+        providerLimit: 20,
+        truncated: requested > limit && businesses.length >= limit,
       };
     } catch (error: any) {
       const status = error.response?.status;
