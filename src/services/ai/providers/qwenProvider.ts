@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { AIProvider, AIRequest } from '../aiProvider';
+import { safeAIProviderError } from './safeAIProviderError';
 
 export class QwenProvider implements AIProvider {
   readonly name = 'qwen' as const;
@@ -73,7 +74,7 @@ export class QwenProvider implements AIProvider {
 
       return text;
     } catch (error: any) {
-      console.warn('[AI:Qwen] request failed; details suppressed');
+      console.warn(`[AI:Qwen] request failed (${safeAIProviderError(error)})`);
 
       return null;
     }
