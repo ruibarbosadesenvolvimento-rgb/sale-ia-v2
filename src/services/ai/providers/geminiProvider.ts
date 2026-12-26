@@ -82,6 +82,7 @@ export class GeminiProvider implements AIProvider {
           await new Promise(resolve => setTimeout(resolve, 1500));
         } else if (status === 503) {
           await new Promise(resolve => setTimeout(resolve, 800));
+        }
       }
     }
 
