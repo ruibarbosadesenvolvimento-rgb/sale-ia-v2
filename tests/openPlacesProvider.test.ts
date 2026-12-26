@@ -59,6 +59,7 @@ describe('OpenPlacesProvider', () => {
     }));
     expect(result.provider).toBe('OPEN_PLACES');
     expect(result.providerSearchId).toBe('req-1');
+    expect(result).toMatchObject({ requestedLimit: 30, appliedLimit: 20, providerLimit: 20, truncated: false });
     expect(result.businesses[0]).toEqual(expect.objectContaining({
       providerPlaceId: 'overture:place-1',
       name: 'Pizzaria Teste',
