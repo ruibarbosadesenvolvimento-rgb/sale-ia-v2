@@ -21,13 +21,16 @@ const text = (value: unknown, max: number): string =>
 function publicPdfPayload(result: any) {
   if (!result?.sucesso || typeof result.pdfPath !== 'string') return result;
   const fileName = path.basename(result.pdfPath);
+  const coverFileName = typeof result.metadata?.arquivoCapaSeparado === 'string' ? path.basename(result.metadata.arquivoCapaSeparado) : null;
   const metadata = result.metadata && typeof result.metadata === 'object'
-    ? { ...result.metadata, arquivoPDF: fileName, arquivoCapaSeparado: result.metadata.arquivoCapaSeparado ? path.basename(String(result.metadata.arquivoCapaSeparado)) : null }
+    ? { ...result.metadata, arquivoPDF: fileName, arquivoCapaSeparado: coverFileName }
     : result.metadata;
   return {
     sucesso: true,
     arquivoPDF: fileName,
     downloadEndpoint: `/livro/${encodeURIComponent(fileName)}/download`,
+    coverFileName,
+    coverDownloadEndpoint: coverFileName ? `/livro/${encodeURIComponent(coverFileName)}/capa` : null,
     metadata,
   };
 }
@@ -80,8 +83,11 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
     const tema = text((config as any).tema, 120);
     if (!titulo || !tema) return res.status(400).json({ sucesso: false, erro: 'Titulo e tema obrigatorios' });
 
-    const rawPages = Number((config as any).numeroPaginas);
-    const numeroPaginas = Math.max(1, Math.min(200, Number.isFinite(rawPages) ? Math.floor(rawPages) : 10));
+    const rawPages = (config as any).numeroPaginas === undefined ? 10 : Number((config as any).numeroPaginas);
+    if (!Number.isFinite(rawPages) || Math.floor(rawPages) < 1 || Math.floor(rawPages) > 50) {
+      return res.status(400).json({ sucesso: false, erro: 'FACTORY_EBOOK_PAGE_LIMIT_EXCEEDED', limite: 50 });
+    }
+    const numeroPaginas = Math.floor(rawPages);
     const promptsInput = Array.isArray((config as any).promptsImagem) ? (config as any).promptsImagem : [];
     const prompts = Array.from({ length: numeroPaginas }, (_, i) => {
       const supplied = text(promptsInput[i], 2000);
@@ -111,13 +117,26 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
       }
     }
 
+    let coverPath: string | undefined;
+    if ((config as any).gerarCapa !== false) {
+      const coverPrompt = text((config as any).promptCapa, 1500) || `Arte frontal colorida para livro de colorir sobre ${tema}, título do livro ${titulo}, composição vertical, ilustração editorial profissional sem palavras ou letras`;
+      const cover = await geminiImage.gerarImagemUnica(
+        coverPrompt,
+        `livro-${Date.now().toString(36)}-capa-${Math.random().toString(36).slice(2, 8)}`,
+        'cover'
+      );
+      if (!cover.sucesso || !cover.filePath) return res.status(503).json({ sucesso: false, etapa: 'capa', erro: 'FACTORY_EBOOK_COVER_GENERATION_FAILED' });
+      coverPath = cover.filePath;
+    }
+
     const resultado = await pdfGenerator.gerarLivroColorir({
       ...(config as any),
       titulo,
       tema,
       numeroPaginas,
       promptsImagem: prompts,
-      imagens
+      imagens,
+      coverPath,
     });
     const sucesso = Boolean((resultado as any)?.sucesso);
     return res.status(sucesso ? 200 : 422).json({ sucesso, etapa: 'pdf', dados: publicPdfPayload(resultado), imagensGeradas: imagens.length });
@@ -204,6 +223,15 @@ export const importarCalendarioSocial = async (req: Request, res: Response) => {
   }
 };
 
+export const baixarCapaEbook = async (req: Request, res: Response) => {
+  const fileName = text(req.params.fileName, 180);
+  const filePath = pdfGenerator.obterCapaParaDownload(fileName);
+  if (!filePath) return res.status(404).json({ sucesso: false, erro: 'FACTORY_EBOOK_COVER_NOT_FOUND' });
+  return res.download(filePath, fileName, error => {
+    if (error && !res.headersSent) res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_COVER_DOWNLOAD_FAILED' });
+  });
+};
+
 export const baixarLivroPDF = async (req: Request, res: Response) => {
   const fileName = text(req.params.fileName, 180);
   const filePath = pdfGenerator.obterPdfParaDownload(fileName);
@@ -218,8 +246,9 @@ export const listarLivrosGerados = async (_req: Request, res: Response) => {
     const livros = await pdfGenerator.listarLivrosGerados() as any[];
     const publicBooks = livros.map(book => {
       const fileName = typeof book?.arquivoPDF === 'string' ? path.basename(book.arquivoPDF) : null;
+      const coverFileName = book?.arquivoCapaSeparado ? path.basename(String(book.arquivoCapaSeparado)) : null;
       return { ...book, arquivoPDF: fileName, downloadEndpoint: fileName ? `/livro/${encodeURIComponent(fileName)}/download` : null,
-        arquivoCapaSeparado: book?.arquivoCapaSeparado ? path.basename(String(book.arquivoCapaSeparado)) : null };
+        arquivoCapaSeparado: coverFileName, coverDownloadEndpoint: coverFileName ? `/livro/${encodeURIComponent(coverFileName)}/capa` : null };
     });
     return res.json({ sucesso: true, livros: publicBooks });
   } catch (error: unknown) {
