@@ -122,13 +122,35 @@ export class HunterProspectorService {
       }
       seen.add(key);
 
-      const existing = await prisma.business.findFirst({
+      // Não deduplicar somente por nome/cidade: homônimos e filiais existem.
+      // Priorizar telefone ou domínio; usar nome + endereço como fallback conservador.
+      const candidates = await prisma.business.findMany({
         where: {
-          name: { equals: name },
           city: businessCity ? { equals: businessCity } : undefined,
           state: state ? { equals: state } : undefined,
         },
+        take: 100,
       });
+      const normalizeText = (value: unknown) => String(value || '')
+        .trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+      const normalizePhone = (value: unknown) => String(value || '').replace(/\\D/g, '');
+      const normalizeDomain = (value: unknown) => {
+        try { return new URL(/^https?:\\/\\//i.test(String(value)) ? String(value) : 'https://' + String(value)).hostname.toLowerCase().replace(/^www\\./, ''); }
+        catch { return ''; }
+      };
+      const incomingPhone = normalizePhone(phone);
+      const incomingDomain = normalizeDomain(item.website);
+      const incomingAddress = normalizeText(item.address);
+      const existing = candidates.find((candidate: any) => {
+        const candidatePhone = normalizePhone(candidate.phone);
+        const candidateDomain = normalizeDomain(candidate.website);
+        if (incomingPhone && candidatePhone) return incomingPhone === candidatePhone;
+        if (incomingDomain && candidateDomain) return incomingDomain === candidateDomain;
+        return Boolean(incomingAddress) &&
+          normalizeText(candidate.name) === normalizeText(name) &&
+          normalizeText(candidate.address) === incomingAddress;
+      }) || null;
 
       const data = {
         name,
