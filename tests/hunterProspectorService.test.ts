@@ -35,7 +35,7 @@ describe('Hunter Prospector modes', () => {
       region: 'Poços de Caldas', state: 'MG', country: 'BR', niche: 'ALL', maxResults: 50,
     }));
     expect(result.mode).toBe('WEBSITE_CLIENTS');
-    expect(result.totalQualified).toBe(8);
+    expect(result).toMatchObject({ totalQualified: 8 });
     expect(businessProspectingManager.searchBusinesses).not.toHaveBeenCalled();
   });
 
