@@ -1488,12 +1488,17 @@ export function getDropshippingProviderReadiness(_req: Request, res: Response): 
         automatedListingAndOrderFlow: 'REQUIRES_SEPARATE_APPROVAL_AND_ACCOUNT_CONFIGURATION',
       },
       shopee: {
-        integrationImplemented: false,
+        integrationImplemented: true,
+        mode: 'READ_ONLY_DIAGNOSTICS',
         apiCredentialsConfigured: shopeeConfigured.length === shopeeCredentials.length,
         configuredCredentialCount: shopeeConfigured.length,
         requiredCredentialCount: shopeeCredentials.length,
         missingConfiguration: shopeeCredentials.filter((key) => !shopeeConfigured.includes(key)),
-        status: 'SELLER_OPEN_PLATFORM_ADAPTER_NOT_IMPLEMENTED',
+        status: configured(shopeeCredentials).length === shopeeCredentials.length
+          ? 'READY_TO_TEST'
+          : 'NOT_CONFIGURED',
+        capabilities: ['shop.get_shop_info', 'product.get_item_base_info'],
+        notImplemented: ['public catalog search', 'listing create/update', 'stock sync', 'order sync', 'purchase automation'],
       },
       shopeeAffiliate: {
         integrationImplemented: true,
