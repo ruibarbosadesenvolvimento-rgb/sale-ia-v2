@@ -67,4 +67,20 @@ describe('Shopee Seller Open API read-only adapter', () => {
     fetchMock.mockResolvedValue({ ok: false, status: 429 } as any);
     await expect(new ShopeeSellerOpenApi().getShopInfo()).rejects.toThrow('SHOPEE_SELLER_RATE_LIMITED');
   });
+  it('preserves the Shopee request ID on API-level rejections without leaking provider messages', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ error: 'invalid_access_token', message: 'private provider detail', request_id: 'req-safe-123' }),
+    } as any);
+    let caught: any;
+    try {
+      await new ShopeeSellerOpenApi().getShopInfo();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught.message).toBe('SHOPEE_SELLER_API_REJECTED');
+    expect(caught.requestId).toBe('req-safe-123');
+    expect(caught.message).not.toContain('private provider detail');
+  });
+
 });
