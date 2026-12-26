@@ -39,9 +39,9 @@ export const statusFactoryEbook = async (_req: Request, res: Response) => {
   let outputWritable = false;
   try { fs.accessSync(outputDir, fs.constants.W_OK); outputWritable = true; } catch { /* directory may be created on first generation */ }
   let databaseAvailable = false;
-  try { await prisma.$queryRaw\`SELECT 1\`; databaseAvailable = true; } catch { databaseAvailable = false; }
+  try { await prisma.$queryRawUnsafe('SELECT 1'); databaseAvailable = true; } catch { databaseAvailable = false; }
   const imageProviderConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const status = !databaseAvailable ? 'DEGRADED' : !outputWritable ? 'READY_FOR_CONFIGURATION' : imageProviderConfigured ? 'READY_FOR_CONFIGURATION' : 'AI_NOT_CONFIGURED';
+  const status = !databaseAvailable ? 'DEGRADED' : !imageProviderConfigured ? 'AI_NOT_CONFIGURED' : 'READY_FOR_CONFIGURATION';
   return res.json({
     sucesso: databaseAvailable,
     module: 'factory-ebook',
