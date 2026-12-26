@@ -104,3 +104,28 @@ Correções adicionais da portabilidade:
 - Additive brand profile fields include visual identity, audience, region, tone, timezone and schedule. Products accept up to 30 HTTP(S) image URLs, optional price, audience and campaign label. Facts and verified claims remain the source of commercial assertions.
 - Initial seed covers Frei Canecas Personalizadas, Plenus Plastic and Praticos Produtos de Limpeza. Frei contains only the product names supplied by the owner; no claims, photos or prices were invented. Seed was not run.
 - Migration `20261223120000_social_brand_profiles` was created and not applied. No network was homologated.
+
+
+## Matriz de disponibilidade atualizada
+
+| Plataforma | Adaptador | Requisitos adicionais |
+|---|---|---|
+| Facebook Pages | Implementado | Meta App, Page access token e permissões aprovadas |
+| Instagram profissional | Implementado | Conta profissional vinculada a Página Meta, mídia pública e permissões |
+| TikTok | Implementado | App aprovado, consentimento explícito por post e mídia pública; reconciliação assíncrona |
+| YouTube | Implementado | Google OAuth, vídeo hospedado em host permitido, upload resumable; projeto/canal pode exigir auditoria |
+| Google Business Profile | Implementado | Escopo business.manage e destino accounts/{id}/locations/{id} |
+| Pinterest | Implementado | OAuth, boardId e imagem pública |
+| LinkedIn | Não implementado | Não habilitar publicação automática |
+| WhatsApp | Não implementado | WhatsApp Cloud API é mensageria, não publicação em feed; requer fluxo próprio e consentimento do destinatário |
+
+## Critérios de liberação de produção
+
+1. Definir `SOCIAL_MEDIA_DRY_RUN=false` somente após homologar cada conta de teste.
+2. Configurar todos os segredos OAuth no ambiente do servidor e manter `SOCIAL_MEDIA_TOKEN_ENCRYPTION_KEY` estável; trocar a chave sem migração invalida tokens criptografados existentes.
+3. Configurar Redis, `REDIS_URL`, `SOCIAL_POSTING_ENGINE_ENABLED=true`, `SOCIAL_POSTING_SCHEDULER_ENABLED=true` e `SOCIAL_POSTING_WORKER_ENABLED=true` apenas depois de validar conectividade.
+4. Validar cada canal individualmente com uma publicação de teste aprovada e confirmar o ID/URL externo.
+5. Monitorar falhas, entregas desconhecidas e reconciliações. Nunca repetir automaticamente um envio com entrega desconhecida sem verificar o provedor.
+6. Não ativar publicação automática em canais que não estejam conectados e explicitamente selecionados.
+
+A aprovação de aplicativos, quotas, permissões e acesso a recursos é controlada por cada rede e não pode ser concedida pelo SALE-IA-V2.
