@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { createHmac, timingSafeEqual } from 'crypto';
+import { rateLimit } from '../middlewares/security';
 
 const router = Router();
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -21,7 +22,7 @@ function signSession(expiry: number, secret: string): string {
   return payload + '.' + signature;
 }
 
-router.post('/verify-key', (req: Request, res: Response) => {
+router.post('/verify-key', rateLimit({ name: 'admin-login', windowMs: 15 * 60 * 1000, limit: 10 }), (req: Request, res: Response) => {
   const expected = configuredAdminKey();
   if (!expected) {
     return res.status(503).json({ success: false, error: 'ADMIN_KEY_NOT_CONFIGURED' });
