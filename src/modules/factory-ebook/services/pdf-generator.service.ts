@@ -145,7 +145,7 @@ export class PDFGeneratorService {
             checklist: [
               'PDF de miolo gerado pelo pipeline',
               allImagesPresent ? 'Todas as páginas receberam imagens validadas' : 'Algumas páginas ainda usam briefing/prompts',
-              validatedCoverPath ? 'Arquivo de capa separado validado; não está embutido no PDF de miolo' : 'Capa KDP ainda precisa ser criada e validada separadamente',
+              validatedCoverPath ? 'Arte frontal de capa separada gerada; não está embutida no PDF de miolo e ainda precisa ser composta em capa completa com lombada e sangria conforme o template KDP' : 'Arte de capa ainda precisa ser criada e validada separadamente',
               'Preço KDP não foi estimado: deve ser definido após validar custos, páginas e mercado',
               'Publicação KDP requer credenciais e confirmação de publicação'
             ],
@@ -159,6 +159,26 @@ export class PDFGeneratorService {
     } catch (error: unknown) {
       console.error('[PDFGenerator] Error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
       return { sucesso: false, erro: 'FACTORY_EBOOK_PDF_FAILED' };
+    }
+  }
+
+  obterCapaParaDownload(fileName: string): string | null {
+    if (typeof fileName !== 'string' || fileName !== path.basename(fileName) || !/^[a-z0-9_-]+\.png$/i.test(fileName)) return null;
+    try {
+      const root = fs.realpathSync(COVER_DIR);
+      const candidate = fs.realpathSync(path.join(root, fileName));
+      const relative = path.relative(root, candidate);
+      if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || path.extname(candidate).toLowerCase() !== '.png' || !fs.statSync(candidate).isFile()) return null;
+      const metadataFiles = fs.readdirSync(OUTPUT_DIR).filter(name => /^[a-z0-9_-]+_metadata\.json$/i.test(name));
+      const hasMetadata = metadataFiles.some(name => {
+        try {
+          const metadata = JSON.parse(fs.readFileSync(path.join(OUTPUT_DIR, name), 'utf8'));
+          return typeof metadata.arquivoCapaSeparado === 'string' && path.resolve(metadata.arquivoCapaSeparado) === candidate;
+        } catch { return false; }
+      });
+      return hasMetadata ? candidate : null;
+    } catch {
+      return null;
     }
   }
 
