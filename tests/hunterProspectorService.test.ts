@@ -11,7 +11,10 @@ import { websiteProspectorService } from '../src/services/prospecting/websitePro
 import { hunterProspectorService } from '../src/services/hunterProspectorService';
 
 describe('Hunter Prospector modes', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (businessProspectingManager.getActiveProvider as jest.Mock).mockReturnValue({ name: 'OPEN_PLACES' });
+  });
 
   it('searches all niches for website clients by default', async () => {
     (websiteProspectorService.searchProspects as jest.Mock).mockResolvedValue({ totalFound: 12, totalQualified: 8 });
