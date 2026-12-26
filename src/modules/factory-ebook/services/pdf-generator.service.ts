@@ -17,11 +17,36 @@ type EbookConfig = {
   coverPath?: string;
 };
 
+const OUTPUT_DIR = path.resolve(process.cwd(), 'output', 'factory-ebook');
+const IMAGE_DIR = path.join(OUTPUT_DIR, 'imagens');
+const COVER_DIR = path.join(OUTPUT_DIR, 'capas');
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+
+export function resolveEbookAssetPath(value: string, kind: 'image' | 'cover' = 'image'): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const allowedDir = kind === 'cover' ? COVER_DIR : IMAGE_DIR;
+  const allowedExtensions = ALLOWED_IMAGE_EXTENSIONS;
+  try {
+    const candidate = path.isAbsolute(value) ? path.resolve(value) : path.resolve(process.cwd(), value);
+    const allowedRealDir = fs.existsSync(allowedDir) ? fs.realpathSync(allowedDir) : null;
+    if (!allowedRealDir) return null;
+    const realPath = fs.realpathSync(candidate);
+    const relative = path.relative(allowedRealDir, realPath);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null;
+    if (!allowedExtensions.has(path.extname(realPath).toLowerCase())) return null;
+    if (!fs.statSync(realPath).isFile()) return null;
+    return realPath;
+  } catch {
+    return null;
+  }
+}
+
 export class PDFGeneratorService {
   async gerarLivroColorir(config: EbookConfig) {
     try {
-      const baseDir = path.resolve(process.cwd(), 'output', 'factory-ebook');
-      if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true });
+      const baseDir = OUTPUT_DIR;
+      fs.mkdirSync(baseDir, { recursive: true });
+      fs.mkdirSync(IMAGE_DIR, { recursive: true });
 
       const titulo = typeof config.titulo === 'string' ? config.titulo.trim().slice(0, 200) : '';
       if (!titulo) return { sucesso: false, erro: 'Título do livro é obrigatório' };
@@ -52,6 +77,24 @@ export class PDFGeneratorService {
         ? config.promptsImagem.slice(0, numPaginas).map(p => typeof p === 'string' ? p.slice(0, 2000) : '')
         : [];
 
+      const imagePaths: Array<string | null> = [];
+      for (const rawImage of imagens) {
+        const rawPath = typeof rawImage === 'string' ? rawImage : rawImage?.filePath;
+        if (!rawPath) {
+          imagePaths.push(null);
+          continue;
+        }
+        const resolvedImage = resolveEbookAssetPath(rawPath, 'image');
+        if (!resolvedImage) return { sucesso: false, erro: 'FACTORY_EBOOK_IMAGE_PATH_INVALID' };
+        imagePaths.push(resolvedImage);
+      }
+
+      let validatedCoverPath: string | null = null;
+      if (config.coverPath) {
+        validatedCoverPath = resolveEbookAssetPath(config.coverPath, 'cover');
+        if (!validatedCoverPath) return { sucesso: false, erro: 'FACTORY_EBOOK_COVER_PATH_INVALID' };
+      }
+
       const doc = new PDFDocument({
         size: [width, height],
         margins: { top: 36, bottom: 36, left: 36, right: 36 },
@@ -67,12 +110,9 @@ export class PDFGeneratorService {
 
       for (let i = 1; i <= numPaginas; i++) {
         doc.addPage();
-        const rawImage = imagens[i - 1];
-        const imagePath = typeof rawImage === 'string'
-          ? path.resolve(process.cwd(), rawImage)
-          : rawImage?.filePath ? path.resolve(process.cwd(), rawImage.filePath) : null;
+        const imagePath = imagePaths[i - 1] || null;
 
-        if (imagePath && fs.existsSync(imagePath)) {
+        if (imagePath) {
           doc.image(imagePath, 54, 54, { fit: [width - 108, height - 108], align: 'center', valign: 'center' });
         } else {
           doc.rect(72, 72, width - 144, height - 144).stroke('#cccccc');
@@ -87,24 +127,27 @@ export class PDFGeneratorService {
 
       return new Promise((resolve, reject) => {
         stream.on('finish', () => {
+          const allImagesPresent = imagePaths.length >= numPaginas && imagePaths.every(Boolean);
           const metadata = {
             titulo,
             subtitulo: typeof config.subtitulo === 'string' ? config.subtitulo.slice(0, 300) : '',
             autor,
             tema,
-            paginas: numPaginas + 2,
+            paginas: numPaginas + 1,
             tamanho,
-            capa: config.capaDura ? 'Capa Dura' : 'Capa Mole',
-            precoSugerido: config.capaDura ? 'US$ 12.99' : 'US$ 7.99',
+            encadernacaoSolicitada: config.capaDura ? 'Capa Dura' : 'Capa Mole',
+            capaIncluidaNoInteriorPDF: false,
+            arquivoCapaSeparado: validatedCoverPath,
             arquivoPDF: pdfPath,
             promptsImagem: prompts,
             checklist: [
-              'PDF gerado pelo pipeline',
-              imagens.length >= numPaginas ? 'Todas as páginas receberam imagens geradas' : 'Algumas páginas ainda usam briefing/prompts',
-              config.coverPath ? 'Capa fornecida pelo pipeline' : 'Capa ainda não fornecida',
+              'PDF de miolo gerado pelo pipeline',
+              allImagesPresent ? 'Todas as páginas receberam imagens validadas' : 'Algumas páginas ainda usam briefing/prompts',
+              validatedCoverPath ? 'Arquivo de capa separado validado; não está embutido no PDF de miolo' : 'Capa KDP ainda precisa ser criada e validada separadamente',
+              'Preço KDP não foi estimado: deve ser definido após validar custos, páginas e mercado',
               'Publicação KDP requer credenciais e confirmação de publicação'
             ],
-            status: imagens.length >= numPaginas && Boolean(config.coverPath) ? 'READY_FOR_REVIEW' : 'REVIEW_REQUIRED'
+            status: allImagesPresent && Boolean(validatedCoverPath) ? 'READY_FOR_REVIEW' : 'REVIEW_REQUIRED'
           };
           fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
           resolve({ sucesso: true, pdfPath, metadataPath, metadata });
@@ -118,7 +161,7 @@ export class PDFGeneratorService {
   }
 
   async listarLivrosGerados() {
-    const baseDir = path.resolve(process.cwd(), 'output', 'factory-ebook');
+    const baseDir = OUTPUT_DIR;
     if (!fs.existsSync(baseDir)) return [];
     const arquivos = fs.readdirSync(baseDir).filter(f => f.endsWith('_metadata.json')).slice(0, 500);
     const livros: unknown[] = [];
