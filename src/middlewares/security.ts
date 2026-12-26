@@ -34,15 +34,15 @@ function adminFailureClear(ip: string) {
   adminFailures.delete(String(ip || 'unknown').slice(0, 128));
 }
 
-function pruneRateLimitBuckets(now: number) {
-  if (rateLimitBuckets.size < RATE_LIMIT_MAX_KEYS) return;
-  for (const [key, bucket] of rateLimitBuckets) {
-    if (bucket.resetAt <= now) rateLimitBuckets.delete(key);
-  }
+function pruneRateLimitBuckets(now: number): boolean {
   if (rateLimitBuckets.size >= RATE_LIMIT_MAX_KEYS) {
-    const oldest = rateLimitBuckets.keys().next().value;
-    if (typeof oldest === 'string') rateLimitBuckets.delete(oldest);
+    for (const [key, bucket] of rateLimitBuckets) {
+      if (bucket.resetAt <= now) rateLimitBuckets.delete(key);
+    }
   }
+  // Never evict an active identity: doing so lets high-cardinality traffic
+  // repeatedly reset other clients' counters and bypass their rate limits.
+  return rateLimitBuckets.size < RATE_LIMIT_MAX_KEYS;
 }
 
 export function rateLimit(options: {
@@ -62,7 +62,14 @@ export function rateLimit(options: {
     let bucket = rateLimitBuckets.get(key);
 
     if (!bucket || bucket.resetAt <= now) {
-      pruneRateLimitBuckets(now);
+      if (!pruneRateLimitBuckets(now)) {
+        res.setHeader('Retry-After', '60');
+        return res.status(503).json({
+          success: false,
+          error: 'RATE_LIMIT_CAPACITY',
+          requestId: (req as Request & { requestId?: string }).requestId,
+        });
+      }
       bucket = { count: 1, resetAt: now + safeWindow };
       rateLimitBuckets.set(key, bucket);
       return next();
