@@ -1,14 +1,6 @@
 import { prisma } from '../../modules/mercadoLivre/lib/prisma';
-import OpenAI from 'openai';
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sua-chave-aqui',
-});
-
-// Flag de modo mock (simulação sem gastar créditos)
-const USE_MOCK = process.env.MOCK_AI === 'true' || 
-                 !process.env.OPENAI_API_KEY || 
-                 process.env.OPENAI_API_KEY === 'sua-chave-aqui';
+import { aiProviderManager } from '../../services/ai/aiProviderManager';
+import { cleanGeneratedText, parseAIJsonObject } from './aiContentSafety';
 
 export interface GeneratedContent {
   copyId: string;
@@ -16,94 +8,61 @@ export interface GeneratedContent {
   videoPrompt: string;
   elevenLabsScript: string;
   instagramCaption: string;
+  affiliateLink: string;
+  provider: string;
+  model: string;
+  fallback: boolean;
+}
+
+type AffiliateCreativeResponse = {
+  videoPrompt4K?: unknown;
+  elevenLabsScript?: unknown;
+  instagramCaption?: unknown;
+};
+
+function isHttpsUrl(value: string): boolean {
+  try { return new URL(value).protocol === 'https:'; } catch { return false; }
 }
 
 export const generateAffiliateContent = async (
   productId: string
 ): Promise<GeneratedContent> => {
-  const product = await prisma.affiliateProduct.findUnique({
-    where: { id: productId }
+  const product = await prisma.affiliateProduct.findUnique({ where: { id: productId } });
+  if (!product) throw new Error('AFFILIATE_PRODUCT_NOT_FOUND');
+
+  const affiliateLink = cleanGeneratedText(product.affiliateUrl, 1000);
+  if (!isHttpsUrl(affiliateLink)) throw new Error('AFFILIATE_LINK_NOT_CONFIGURED');
+
+  const prompt = [
+    'Você é especialista em marketing de afiliados, copywriting responsável e direção de vídeos curtos.',
+    'Crie conteúdo em português brasileiro. Não invente preço, desconto, garantia, resultados, certificações, avaliações, estoque ou características não fornecidas.',
+    'Use somente os dados fornecidos. Se a descrição não comprovar um benefício, não o afirme como fato; use linguagem neutra.',
+    'Não inclua links HTML nem crie URLs. O link de afiliado confiável será fornecido separadamente pelo sistema.',
+    'Retorne somente JSON válido com: videoPrompt4K, elevenLabsScript, instagramCaption.',
+    'videoPrompt4K: prompt visual detalhado em inglês para vídeo comercial, sem texto ou alegações enganosas.',
+    'elevenLabsScript: roteiro falado em português, até 150 palavras, com gancho, contexto, convite para consultar detalhes e CTA moderado.',
+    'instagramCaption: legenda em português, gancho, até três pontos informativos sustentados pelos dados e CTA; inclua hashtags pertinentes.',
+    JSON.stringify({
+      productName: product.name,
+      category: product.category,
+      description: product.description,
+      affiliateLinkAvailable: true,
+    }),
+  ].join('\n');
+
+  const generation = await aiProviderManager.generateWithMetadata({
+    prompt,
+    temperature: 0.65,
+    jsonMode: true,
   });
+  if (!generation?.text) throw new Error('AI_PROVIDER_GENERATION_FAILED');
 
-  if (!product) {
-    throw new Error('Produto afiliado nao encontrado');
-  }
-
-  console.log('[AI Content] Gerando conteudo para: ' + product.name);
-
-  // Se estiver em modo mock, retorna dados simulados
-  if (USE_MOCK) {
-    console.log('[AI Content] MODO MOCK ATIVADO: Gerando dados simulados...');
-    
-    const description = product.description || 'Produto afiliado para promoção comercial.';
-    const mockData = {
-      videoPrompt4K: '4K resolution, cinematic lighting, dynamic camera movement, hyper-realistic commercial video showing the product "' + product.name + '" in practical use. Category: ' + (product.category || 'general') + '. Show clear benefits, professional composition, strong visual hook in the first 3 seconds, no misleading claims.',
-      elevenLabsScript: 'Conheça ' + product.name + '. [pausa curta] Uma opção para quem procura ' + (product.category || 'uma solução prática') + '. [entonação empolgada] Veja os detalhes, benefícios e condições da oferta antes de decidir. [pausa] Acesse o link da campanha para conhecer o produto.',
-      instagramCaption: 'Conheça ' + product.name + '.\n\n✅ Confira os principais benefícios\n✅ Veja os detalhes da oferta\n✅ Compare antes de decidir\n\nAcesse o link para saber mais.\n\n#Afiliados #' + (product.category || 'Ofertas').replace(/\\s+/g, '') + ' #Dicas #Produtos #Compras'
-    };
-
-    const result = await prisma.$transaction(async (tx) => {
-      const copyRecord = await tx.affiliateCopy.create({
-        data: {
-          produtoId: product.id,
-          tipo: 'video_script_and_caption',
-          conteudo: JSON.stringify({
-            roteiroVoz: mockData.elevenLabsScript,
-            legenda: mockData.instagramCaption
-          }),
-          canal: 'instagram',
-          status: 'ATIVO'
-        }
-      });
-
-      const creativeRecord = await tx.affiliateCreative.create({
-        data: {
-          produtoId: product.id,
-          tipo: 'video',
-          descricao: 'Roteiro e prompt gerados (MOCK) para ' + product.name,
-          promptUsado: mockData.videoPrompt4K,
-          status: 'ATIVO'
-        }
-      });
-
-      return { copyRecord, creativeRecord, generatedData: mockData };
-    });
-
-    console.log('[AI Content] Conteudo MOCK gerado e salvo com sucesso para: ' + product.name);
-
-    return {
-      copyId: result.copyRecord.id,
-      creativeId: result.creativeRecord.id,
-      videoPrompt: result.generatedData.videoPrompt4K,
-      elevenLabsScript: result.generatedData.elevenLabsScript,
-      instagramCaption: result.generatedData.instagramCaption,
-    };
-  }
-
-  // Modo real: Chama a OpenAI
-  const systemPrompt = 'Voce e um especialista em marketing de afiliados, copywriting de alta conversao e direcao de videos virais. Seu objetivo e criar conteudo para promover um produto. O produto e: "' + product.name + '" (Categoria: ' + (product.category || 'Geral') + '). Descricao: ' + (product.description || 'produto') + '.\n\nRetorne APENAS um objeto JSON valido com a estrutura:\n{\n  "videoPrompt4K": "Prompt detalhado em ingles para IA de video (Runway, Sora). Inclua: 4K resolution, cinematic lighting, dynamic camera movement, hyper-realistic, descricao visual do produto em uso, foco em retencao nos primeiros 3 segundos.",\n  "elevenLabsScript": "Roteiro de fala em portugues para sintese de voz (ElevenLabs). Use marcacoes como [pausa curta], [entonacao empolgada], [sussurro]. Maximo 150 palavras. Foco em dor -> solucao -> CTA.",\n  "instagramCaption": "Legenda para Instagram/TikTok em portugues. Use 1 gancho forte na primeira linha, 3 beneficios em bullet points com emojis, e uma CTA clara no final. Inclua 5 hashtags relevantes."\n}';
-
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4o',
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: 'Gere o conteudo JSON para o produto: ' + product.name }
-    ],
-    response_format: { type: 'json_object' },
-    temperature: 0.8,
-  });
-
-  const responseText = completion.choices[0].message.content;
-  if (!responseText) {
-    throw new Error('A IA nao retornou conteudo valido');
-  }
-
-  let generatedData;
-  try {
-    generatedData = JSON.parse(responseText);
-  } catch (error) {
-    console.error('[AI Content] Erro ao parsear JSON da IA:', responseText);
-    throw new Error('Falha ao processar resposta da IA');
+  const generated = parseAIJsonObject<AffiliateCreativeResponse>(generation.text);
+  const videoPrompt = cleanGeneratedText(generated.videoPrompt4K, 4000);
+  const elevenLabsScript = cleanGeneratedText(generated.elevenLabsScript, 2000);
+  const instagramCaption = cleanGeneratedText(generated.instagramCaption, 2000);
+  if (!videoPrompt || !elevenLabsScript || !instagramCaption) {
+    throw new Error('AI_PROVIDER_INVALID_CONTENT');
   }
 
   const result = await prisma.$transaction(async (tx) => {
@@ -112,60 +71,63 @@ export const generateAffiliateContent = async (
         produtoId: product.id,
         tipo: 'video_script_and_caption',
         conteudo: JSON.stringify({
-          roteiroVoz: generatedData.elevenLabsScript,
-          legenda: generatedData.instagramCaption
+          roteiroVoz: elevenLabsScript,
+          legenda: instagramCaption,
+          affiliateLink,
+          provider: generation.provider,
+          model: generation.model,
+          fallback: generation.fallback,
         }),
         canal: 'instagram',
-        status: 'ATIVO'
-      }
+        status: 'ATIVO',
+      },
     });
 
     const creativeRecord = await tx.affiliateCreative.create({
       data: {
         produtoId: product.id,
         tipo: 'video',
-        descricao: 'Roteiro e prompt gerados para ' + product.name,
-        promptUsado: generatedData.videoPrompt4K,
-        status: 'ATIVO'
-      }
+        descricao: 'Conteúdo gerado por IA (' + generation.provider + '/' + generation.model + ') para ' + product.name,
+        promptUsado: videoPrompt,
+        status: 'ATIVO',
+      },
     });
 
-    return { copyRecord, creativeRecord, generatedData };
+    return { copyRecord, creativeRecord };
   });
-
-  console.log('[AI Content] Conteudo gerado e salvo com sucesso para: ' + product.name);
 
   return {
     copyId: result.copyRecord.id,
     creativeId: result.creativeRecord.id,
-    videoPrompt: result.generatedData.videoPrompt4K,
-    elevenLabsScript: result.generatedData.elevenLabsScript,
-    instagramCaption: result.generatedData.instagramCaption,
+    videoPrompt,
+    elevenLabsScript,
+    instagramCaption,
+    affiliateLink,
+    provider: generation.provider,
+    model: generation.model,
+    fallback: generation.fallback,
   };
 };
 
 export const generateContentForAllActiveProducts = async () => {
   const products = await prisma.affiliateProduct.findMany({
-    where: { 
+    where: {
       status: { in: ['ATIVO', 'SHORTLISTED', 'ANALYZED'] },
-      criativos: { none: {} }
+      criativos: { none: {} },
     },
-    take: 5
+    take: 5,
   });
 
-  console.log('[AI Content] Iniciando geracao em lote para ' + products.length + ' produtos...');
-  
   const results = [];
   for (const product of products) {
     try {
-      const res = await generateAffiliateContent(product.id);
-      results.push({ productId: product.id, success: true, ...res });
+      const result = await generateAffiliateContent(product.id);
+      results.push({ productId: product.id, success: true, ...result });
       await new Promise(resolve => setTimeout(resolve, 2000));
     } catch (error) {
-      console.error('[AI Content] Falha ao gerar para ' + product.name + ':', error);
-      results.push({ productId: product.id, success: false, error });
+      const code = error instanceof Error ? error.message : 'CONTENT_GENERATION_FAILED';
+      results.push({ productId: product.id, success: false, error: code });
     }
   }
-  
   return results;
 };
