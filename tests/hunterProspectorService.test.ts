@@ -1,6 +1,6 @@
 jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
   prisma: {
-    business: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+    business: { create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn() },
   },
 }));
 jest.mock('../src/services/prospecting/providers/businessProspectingManager', () => ({
@@ -23,7 +23,6 @@ describe('Hunter Prospector modes', () => {
     jest.clearAllMocks();
     (businessProspectingManager.getActiveProvider as jest.Mock).mockReturnValue({ name: 'OPEN_PLACES' });
     (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({ provider: 'OPEN_PLACES', businesses: [] });
-    (prisma.business.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.business.create as jest.Mock).mockImplementation(async ({ data }: any) => ({ id: 'business-1', ...data }));
     (prisma.business.update as jest.Mock).mockImplementation(async ({ where, data }: any) => ({ id: where.id, ...data }));
     (prisma.business.findMany as jest.Mock).mockResolvedValue([]);
@@ -69,10 +68,10 @@ describe('Hunter Prospector modes', () => {
       provider: 'OPEN_PLACES',
       businesses: [{ name: 'Empresa Existente', city: 'Campinas', state: 'SP', phone: null, website: null }],
     });
-    (prisma.business.findFirst as jest.Mock).mockResolvedValue({
-      id: 'existing-1', name: 'Empresa Existente', city: 'Campinas', state: 'SP',
+    (prisma.business.findMany as jest.Mock).mockResolvedValue([{
+      id: 'existing-1', name: 'Empresa Existente', city: 'Campinas', state: 'SP', address: 'Rua A, 10',
       phone: '19999990000', website: 'https://empresa.example', category: 'Serviços',
-    });
+    }]);
 
     const result = await hunterProspectorService.search({ mode: 'SEGMENT_REGION', segment: 'Serviços', city: 'Campinas', state: 'SP' });
 
