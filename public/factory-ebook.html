@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Factory eBooks IA | Sale-IA V2</title>
+<style>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#172033;background:#f3f5fa}*{box-sizing:border-box}body{margin:0}.top{background:#17233b;color:#fff;padding:24px max(18px,calc((100% - 1050px)/2))}.wrap{max-width:1050px;margin:24px auto;padding:0 16px}.panel{background:#fff;border:1px solid #dfe5ef;border-radius:12px;padding:18px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}label{display:block;font-size:13px;font-weight:650;margin:10px 0 5px}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}button{border:0;border-radius:8px;padding:10px 14px;background:#315be8;color:white;font-weight:650;cursor:pointer;margin:8px 8px 0 0}button.secondary{background:#e8edf7;color:#263a66}button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px}.status{white-space:pre-wrap;margin-top:10px}.error{color:#b42318}.success{color:#087443}.item{padding:12px 0;border-top:1px solid #e5eaf2}.actions{display:flex;gap:8px;flex-wrap:wrap}.note{background:#fff8e8;color:#78520a;padding:12px;border-radius:8px;font-size:13px}
+</style>
+</head>
+<body>
+<header class="top"><h1>Factory eBooks IA</h1><p>Pesquisa de nicho, criação de livros, PDF, metadados KDP e divulgação.</p></header>
+<main class="wrap">
+<section class="panel"><h2>Conexão administrativa</h2><p class="muted">A chave administrativa fica somente nesta sessão do navegador.</p><div class="grid"><div><label for="adminKey">SALE_IA_ADMIN_KEY</label><input id="adminKey" type="password" autocomplete="off"></div><div style="align-self:end"><button id="connect" onclick="connect()">Conectar</button></div></div><div id="status" class="status muted" role="status"></div></section>
+<div id="app" hidden>
+<section class="panel"><h2>Gerar livro completo</h2><p class="note">A geração completa usa a API Gemini para criar uma imagem por página e consome créditos da API. O PDF gerado fica disponível para download; a publicação na Amazon KDP continua sendo uma etapa manual, após revisão.</p>
+<div class="grid">
+<div><label for="title">Título</label><input id="title" maxlength="200" placeholder="Ex.: Animais da Floresta para Colorir"></div>
+<div><label for="theme">Tema</label><input id="theme" maxlength="120" placeholder="Ex.: animais da floresta"></div>
+<div><label for="author">Autor</label><input id="author" maxlength="120" value="RB Factory"></div>
+<div><label for="pages">Páginas de conteúdo</label><input id="pages" type="number" min="1" max="50" value="10"></div>
+<div><label for="size">Formato</label><select id="size"><option value="8.5x11">8.5 x 11 polegadas</option><option value="6x9">6 x 9 polegadas</option><option value="8x10">8 x 10 polegadas</option></select></div>
+<div><label for="cover">Tipo de capa (metadados)</label><select id="cover"><option value="false">Capa comum</option><option value="true">Capa dura</option></select></div>
+</div>
+<button id="generate" onclick="generateBook()">Gerar imagens e PDF</button><button class="secondary" onclick="loadBooks()">Atualizar biblioteca</button>
+<div id="generated" class="status muted"></div>
+</section>
+<section class="panel"><h2>Biblioteca de livros gerados</h2><div id="books" class="muted">Conecte-se e atualize a biblioteca.</div></section>
+<section class="panel"><h2>Preparação comercial Amazon KDP</h2><p class="muted">Gera metadados e texto-base a partir dos dados informados. Não consulta vendas atuais nem publica na Amazon.</p><div class="grid"><div><label for="kdpTitle">Título</label><input id="kdpTitle"></div><div><label for="kdpSubtitle">Subtítulo</label><input id="kdpSubtitle"></div><div><label for="kdpTheme">Tema</label><input id="kdpTheme"></div><div><label for="kdpPages">Páginas</label><input id="kdpPages" type="number" min="1" max="500" value="10"></div></div><button onclick="prepareKdp()">Gerar metadados KDP</button><pre id="kdpResult" class="status muted"></pre></section>
+<section class="panel"><h2>Calendário de divulgação de 30 dias</h2><div class="grid"><div><label for="socialTitle">Título do livro</label><input id="socialTitle"></div><div><label for="socialTheme">Tema</label><input id="socialTheme"></div></div><button onclick="makeCalendar()">Gerar calendário</button><div id="calendar" class="status muted"></div></section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let key='';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,opts={}){const response=await fetch('/api/factory-ebook'+path,{...opts,headers:{'content-type':'application/json','x-sale-ia-admin-key':key,...(opts.headers||{})}});const data=await response.json().catch(()=>({erro:'Resposta inválida'}));if(!response.ok)throw Error(data.erro||data.error||'HTTP '+response.status);return data}
+function message(value,kind='muted'){ $('status').className='status '+kind;$('status').textContent=value}
+async function connect(){key=$('adminKey').value.trim();if(!key)return message('Informe a chave administrativa.','error');try{await loadBooks();$('app').hidden=false;message('Conectado.','success')}catch(e){message('Falha na conexão: '+e.message,'error')}}
+async function loadBooks(){const data=await api('/livro/listar');const books=data.livros||[];$('books').innerHTML=books.length?books.map(book=>'<div class="item"><strong>'+esc(book.titulo)+'</strong><div class="muted">'+esc(book.tema||'')+' · '+esc(book.paginas||'')+' páginas · '+esc(book.status||'')+'</div>'+(book.downloadEndpoint?'<a href="/api/factory-ebook'+esc(book.downloadEndpoint)+'" target="_blank" rel="noopener">Baixar PDF</a>':'<span class="muted">Arquivo não disponível</span>')+'</div>').join(''):'Nenhum livro gerado ainda.';return books}
+async function generateBook(){const button=$('generate');if(button.disabled)return;const title=$('title').value.trim(),theme=$('theme').value.trim(),pages=Number($('pages').value);if(!title||!theme)return $('generated').textContent='Informe título e tema.';if(!Number.isInteger(pages)||pages<1||pages>50)return $('generated').textContent='Use entre 1 e 50 páginas por geração.';button.disabled=true;button.textContent='Gerando — aguarde...';$('generated').className='status muted';$('generated').textContent='Gerando ilustrações com IA e montando o PDF. Não feche esta página.';try{const data=await api('/livro/gerar-completo',{method:'POST',body:JSON.stringify({titulo:title,tema:theme,autor:$('author').value,tamanho:$('size').value,capaDura:$('cover').value==='true',numeroPaginas:pages})});if(!data.sucesso)throw Error(data.erro||'Geração não concluída');const file=data.dados?.arquivoPDF||data.dados?.metadata?.arquivoPDF;$('generated').className='status success';$('generated').innerHTML='Livro gerado. '+(data.dados?.downloadEndpoint?'<a href="/api/factory-ebook'+esc(data.dados.downloadEndpoint)+'" target="_blank" rel="noopener">Baixar PDF</a>':esc(file||''));$('kdpTitle').value=title;$('kdpTheme').value=theme;$('kdpPages').value=pages;$('socialTitle').value=title;$('socialTheme').value=theme;await loadBooks()}catch(e){$('generated').className='status error';$('generated').textContent='Falha: '+e.message}finally{button.disabled=false;button.textContent='Gerar imagens e PDF'}}
+async function prepareKdp(){try{const data=await api('/amazon/preparar-upload',{method:'POST',body:JSON.stringify({metadataLivro:{titulo:$('kdpTitle').value,subtitulo:$('kdpSubtitle').value,tema:$('kdpTheme').value,paginas:Number($('kdpPages').value),tamanho:$('size').value,capa:$('cover').value==='true'?'Capa dura':'Capa comum'}})});$('kdpResult').textContent=JSON.stringify(data.dados,null,2)}catch(e){$('kdpResult').textContent='Falha: '+e.message}}
+async function makeCalendar(){try{const data=await api('/social/calendario',{method:'POST',body:JSON.stringify({metadataLivro:{titulo:$('socialTitle').value,tema:$('socialTheme').value}})});$('calendar').innerHTML=(data.dados||[]).map(item=>'<div class="item"><strong>Dia '+esc(item.dia)+' · '+esc(item.plataforma)+'</strong><div>'+esc(item.hook)+'</div><p>'+esc(item.legenda)+'</p><div class="muted">'+esc(item.hashtags)+'</div></div>').join('')}catch(e){$('calendar').textContent='Falha: '+e.message}}
+</script>
+</body></html>
