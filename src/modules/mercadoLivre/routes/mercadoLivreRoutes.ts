@@ -80,8 +80,8 @@ router.post('/dropshipping/shopee-seller/oauth/start', rateLimit({ name: 'shopee
 router.get('/dropshipping/shopee-seller/shop', shopeeSellerController.shop);
 router.post('/dropshipping/shopee-seller/items', shopeeSellerController.items);
 router.get('/dropshipping/dashboard/summary', getDropshippingDashboardSummary);
-router.get('/dropshipping/research/marketplace', searchDropshippingMarketplace);
-router.post('/dropshipping/trends/collect', collectDropshippingTrends);
+router.get('/dropshipping/research/marketplace', rateLimit({ name: 'dropshipping-marketplace-research', windowMs: 60_000, limit: 10 }), searchDropshippingMarketplace);
+router.post('/dropshipping/trends/collect', rateLimit({ name: 'dropshipping-trends-collect', windowMs: 60_000, limit: 5 }), collectDropshippingTrends);
 router.get('/dropshipping/trends/history', getDropshippingTrendsHistory);
 router.get('/dropshipping/trends/changes', getDropshippingTrendChanges);
 router.get('/dropshipping/research/runs', listDropshippingResearchRuns);
