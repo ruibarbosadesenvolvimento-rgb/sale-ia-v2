@@ -7,64 +7,67 @@ export class ClickbankAPI {
 
   async buscarProdutosCampeoesInternacionais() {
     if (!this.developerKey || !this.affiliateKey || !this.affiliateNickname) {
-      console.log('[Clickbank] Chaves de API ou apelido de afiliado nao configurados. Pulando busca.');
+      console.info('[Clickbank] Credenciais/apelido não configurados; importação ignorada.');
       return [];
     }
 
     try {
-      console.log('[Clickbank] Buscando produtos campeoes internacionais (Health & Fitness)...');
-      // API publica do Clickbank Marketplace
       const response = await axios.get('https://api.clickbank.com/rest/1.3/marketplace/search', {
         headers: {
-          'Authorization': 'Basic ' + Buffer.from(this.developerKey + ':' + this.affiliateKey).toString('base64'),
-          'Accept': 'application/json'
+          Authorization: 'Basic ' + Buffer.from(this.developerKey + ':' + this.affiliateKey).toString('base64'),
+          Accept: 'application/json',
         },
-        params: {
-          category: 'Health & Fitness',
-          maxResults: 20,
-          sortBy: 'popularity'
-        }
+        params: { category: 'Health & Fitness', maxResults: 20, sortBy: 'popularity' },
+        timeout: 15000,
       });
 
-      const produtos = [];
-      const data = response.data || [];
+      const data = Array.isArray(response.data) ? response.data
+        : Array.isArray(response.data?.products) ? response.data.products : [];
+      const products = [];
 
       for (const item of data) {
-        const comissaoPercentual = item.commissionPercentage || 0;
-        const preco = Number(item.price);
-        const currency = String(item.currency || '').toUpperCase();
-        const vendor = String(item.vendor || '').trim().toLowerCase();
+        const commission = Number(item?.commissionPercentage);
+        const price = Number(item?.price);
+        const currency = String(item?.currency || '').toUpperCase();
+        const vendor = String(item?.vendor || '').trim().toLowerCase();
+        const productName = String(item?.name || item?.title || item?.productName || '').trim();
+        const popularity = Number(item?.popularityRank);
 
-        // The catalogue stores BRL prices. Average earnings are commissions, not product prices.
-        if (comissaoPercentual >= 50 && preco > 0 && currency === 'BRL' && /^[a-z0-9-]{2,80}$/.test(vendor)) {
-          produtos.push({
-            plataforma: 'clickbank',
-            produtoIdExterno: vendor,
-            nome: vendor + ' - ' + (item.category || 'Health'),
-            categoria: 'saude',
-            tipo: 'digital',
-            preco,
-            comissaoPercentual: comissaoPercentual,
-            linkAfiliado: 'https://' + this.affiliateNickname.toLowerCase() + '.' + vendor + '.hop.clickbank.net',
-            thumbnail: '',
-            temperatura: item.popularityRank || 50,
-            score: this.calcularScore(preco, comissaoPercentual, item.popularityRank || 50),
-            status: 'ativo',
-            motivoCampeao: 'Produto internacional com ' + comissaoPercentual + '% de comissao em USD.'
-          });
-        }
+        // Never turn a missing rank, price, name or commission into a made-up value.
+        if (!productName || !/^[a-z0-9-]{2,80}$/.test(vendor) ||
+            !Number.isFinite(price) || price <= 0 || currency !== 'BRL' ||
+            !Number.isFinite(commission) || commission < 50 || commission > 100 ||
+            !Number.isFinite(popularity) || popularity <= 0) continue;
+
+        const link = new URL('https://' + this.affiliateNickname.toLowerCase() + '.' + vendor + '.hop.clickbank.net');
+        products.push({
+          plataforma: 'clickbank',
+          produtoIdExterno: vendor,
+          nome: productName.slice(0, 200),
+          categoria: String(item?.category || 'Health & Fitness').slice(0, 100),
+          tipo: 'digital',
+          preco: price,
+          comissaoPercentual: commission,
+          linkAfiliado: link.toString(),
+          thumbnail: typeof item?.thumbnail === 'string' ? item.thumbnail : '',
+          temperatura: popularity,
+          score: this.calcularScore(commission, popularity),
+          status: 'ativo',
+          motivoCampeao: 'Comissão observada de ' + commission + '%; preço observado em BRL; ranking de popularidade: ' + popularity + '.',
+        });
       }
-      console.log('[Clickbank] ' + produtos.length + ' produtos internacionais encontrados!');
-      return produtos;
+
+      console.info('[Clickbank] Ofertas completas e verificáveis:', products.length);
+      return products;
     } catch (error: any) {
-      console.error('[Clickbank] Erro na API:', error.response?.data || error.message);
+      const status = Number(error?.response?.status || 0);
+      console.warn('[Clickbank] Consulta ao catálogo falhou:', status || 'NETWORK_ERROR');
       return [];
     }
   }
 
-  private calcularScore(precoUsd: number, comissao: number, popularidade: number): number {
-    // Quanto menor o rank de popularidade no Clickbank, melhor (1 e o melhor)
-    const popularidadeScore = Math.max(0, 10 - (popularidade / 10));
-    return (comissao * 0.5) + (popularidadeScore * 0.3) + 2;
+  private calcularScore(comissao: number, popularidade: number): number {
+    const popularidadeScore = Math.max(0, Math.min(10, 10 - (popularidade / 10)));
+    return Math.round((comissao * 0.5 + popularidadeScore * 0.3 + 2) * 100) / 100;
   }
 }
