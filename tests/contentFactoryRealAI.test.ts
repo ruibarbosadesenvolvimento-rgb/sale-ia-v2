@@ -102,7 +102,7 @@ describe('Content Factory real AI generation', () => {
     expect(result.affiliateLink).toBe('https://affiliate.example.test/item');
     expect(result.provider).toBe('gemini');
     expect(result.seoArticle.content).not.toContain('<script>');
-    expect(result.seoArticle.content).not.toContain('<a ');
+    expect(result.seoArticle.content).toContain('href="https://affiliate.example.test/item"');
     expect(result.seoArticle.content).not.toContain('javascript:');
     expect(aiProviderManager.generateWithMetadata).toHaveBeenCalledWith(expect.objectContaining({ jsonMode: true }));
   });
