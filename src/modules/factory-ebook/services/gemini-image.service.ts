@@ -2,6 +2,11 @@ import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
 
+export function imageExtensionForMimeType(value: unknown): '.png' | '.jpg' | null {
+  const mimeType = typeof value === 'string' ? value.toLowerCase() : '';
+  return mimeType === 'image/png' ? '.png' : mimeType === 'image/jpeg' ? '.jpg' : null;
+}
+
 export class GeminiImageService {
   private apiKey = process.env.GEMINI_API_KEY || '';
   private baseURL = 'https://generativelanguage.googleapis.com/v1';
@@ -42,12 +47,13 @@ export class GeminiImageService {
       }) as { inlineData?: { data?: unknown; mimeType?: unknown } } | undefined;
 
       const base64 = imagePart?.inlineData?.data;
-      if (typeof base64 === 'string' && base64.length > 0) {
+      const extension = imageExtensionForMimeType(imagePart?.inlineData?.mimeType) || '';
+      if (typeof base64 === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(base64) && extension) {
         const baseDir = path.resolve(process.cwd(), 'output', 'factory-ebook', 'imagens');
         fs.mkdirSync(baseDir, { recursive: true });
 
         const safeFileName = cleanFileName.replace(/\.\.+/g, '.');
-        const filePath = path.join(baseDir, safeFileName + '.png');
+        const filePath = path.join(baseDir, safeFileName + extension);
         const resolved = path.resolve(filePath);
         if (!resolved.startsWith(path.resolve(baseDir) + path.sep)) {
           return { sucesso: false, erro: 'FACTORY_EBOOK_IMAGE_PATH_INVALID' };

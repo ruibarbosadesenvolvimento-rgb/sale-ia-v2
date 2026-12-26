@@ -22,6 +22,7 @@ export async function sendWordPressDraft(input: { title: string; slug: string; e
   const lookupUrl = baseUrl + '/wp-json/wp/v2/posts?slug=' + encodeURIComponent(input.slug) + '&status=any&context=edit';
   const lookup = await fetch(lookupUrl, {
     method: 'GET',
+    redirect: 'error',
     headers: { authorization: 'Basic ' + auth, accept: 'application/json' },
     signal: AbortSignal.timeout(15000)
   });
@@ -34,6 +35,7 @@ export async function sendWordPressDraft(input: { title: string; slug: string; e
 
   const response = await fetch(baseUrl + '/wp-json/wp/v2/posts', {
     method: 'POST',
+    redirect: 'error',
     headers,
     signal: AbortSignal.timeout(30000),
     body: JSON.stringify({ title: input.title, slug: input.slug, excerpt: input.excerpt, content: input.body, status: 'draft' })
@@ -62,6 +64,7 @@ export async function publishWordPressPost(postId: number): Promise<CmsDraftResu
   const endpoint = baseUrl + '/wp-json/wp/v2/posts/' + postId;
   const lookup = await fetch(endpoint + '?context=edit', {
     method: 'GET',
+    redirect: 'error',
     headers: { authorization: 'Basic ' + auth, accept: 'application/json' },
     signal: AbortSignal.timeout(15000),
   });
@@ -73,6 +76,7 @@ export async function publishWordPressPost(postId: number): Promise<CmsDraftResu
 
   const response = await fetch(endpoint, {
     method: 'POST',
+    redirect: 'error',
     headers: { authorization: 'Basic ' + auth, 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ status: 'publish' }),
     signal: AbortSignal.timeout(30000),

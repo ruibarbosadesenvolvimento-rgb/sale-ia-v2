@@ -158,7 +158,9 @@ async function publishYouTube(post: SocialPost, account: SocialAccount, token: s
   if (contentLength && contentLength > maxBytes) throw new Error('O vídeo excede o limite configurado para upload do YouTube.');
   const bytes = Buffer.from(await mediaResponse.arrayBuffer());
   if (bytes.length > maxBytes) throw new Error('O vídeo excede o limite configurado para upload do YouTube.');
-  const metadata = { snippet: { title: titleOf(post), description: post.caption, tags: (post.hashtags || '').split(/\s+/).filter(tag => tag.startsWith('#')).map(tag => tag.slice(1)).slice(0, 30), categoryId: '22' }, status: { privacyStatus: process.env.SOCIAL_MEDIA_YOUTUBE_PRIVACY || 'private', containsSyntheticMedia: true } };
+  let postMetadata: any = {};
+  try { postMetadata = JSON.parse(post.metadata || '{}'); } catch {}
+  const metadata = { snippet: { title: titleOf(post), description: post.caption, tags: (post.hashtags || '').split(/\s+/).filter(tag => tag.startsWith('#')).map(tag => tag.slice(1)).slice(0, 30), categoryId: '22' }, status: { privacyStatus: process.env.SOCIAL_MEDIA_YOUTUBE_PRIVACY || 'private', ...(shouldMarkYouTubeSyntheticMedia(postMetadata) ? { containsSyntheticMedia: true } : {}) } };
   const initUrl = new URL('https://www.googleapis.com/upload/youtube/v3/videos');
   initUrl.searchParams.set('uploadType', 'resumable');
   initUrl.searchParams.set('part', 'snippet,status');
@@ -170,6 +172,11 @@ async function publishYouTube(post: SocialPost, account: SocialAccount, token: s
   const result: any = await uploaded.json().catch(() => ({} as any));
   if (!uploaded.ok) throw new SocialPublisherError(classifyHttpFailure(uploaded.status), String(result?.error?.message || `YouTube upload falhou (HTTP ${uploaded.status}).`), uploaded.status);
   return { status: 'PUBLISHED', externalPostId: String(result.id || ''), publishedUrl: result.id ? `https://www.youtube.com/watch?v=${result.id}` : undefined, message: 'Vídeo enviado ao YouTube; a visibilidade depende da auditoria do projeto Google e das configurações do canal.' };
+}
+
+export function shouldMarkYouTubeSyntheticMedia(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return false;
+  return (metadata as Record<string, unknown>).aiGeneratedMedia === true;
 }
 
 export async function publishSocialPost(postId: string): Promise<PublishResult> {

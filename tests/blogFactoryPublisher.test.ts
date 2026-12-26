@@ -29,6 +29,7 @@ describe('WordPress publisher', () => {
     expect(result.id).toBe(42);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toContain('slug=same-slug');
+    expect((fetchMock.mock.calls[0][1] as RequestInit).redirect).toBe('error');
   });
 
   it('refuses to reuse an existing published post with the same slug', async () => {
@@ -51,6 +52,7 @@ describe('WordPress publisher', () => {
     expect(result.id).toBe(43);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe('POST');
+    expect((fetchMock.mock.calls[1][1] as RequestInit).redirect).toBe('error');
     expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body)).status).toBe('draft');
   });
   it('rejects insecure external HTTP URLs before sending credentials', async () => {
