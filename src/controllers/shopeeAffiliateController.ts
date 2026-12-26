@@ -80,7 +80,7 @@ export const shopeeAffiliateController = {
         success: true,
         created,
         updated,
-        skipped: result.warnings.length,
+        skipped: result.discardedCount,
         total: result.offers.length,
         warnings: result.warnings,
       });
