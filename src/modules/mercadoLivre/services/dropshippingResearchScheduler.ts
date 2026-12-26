@@ -31,8 +31,16 @@ async function collectWatch(query: string): Promise<void> {
   const watch = await prisma.dropshippingResearchWatch.findUnique({ where: { query } });
   if (!watch || !watch.enabled) return;
   const startedAt = new Date();
-  await prisma.dropshippingResearchWatch.update({
-    where: { id: watch.id },
+
+  // Claim the due watch atomically. Multiple application instances may run the
+  // scheduler; only the process that advances nextRunAt from its observed due
+  // value is allowed to collect this interval.
+  const claim = await prisma.dropshippingResearchWatch.updateMany({
+    where: {
+      id: watch.id,
+      enabled: true,
+      OR: [{ nextRunAt: null }, { nextRunAt: { lte: startedAt } }],
+    },
     data: {
       lastStatus: 'RUNNING',
       lastRunAt: startedAt,
@@ -40,6 +48,7 @@ async function collectWatch(query: string): Promise<void> {
       lastError: null,
     },
   });
+  if (claim.count !== 1) return;
 
   try {
     const result = await searchMercadoLivreCatalog(watch.query, 20);
