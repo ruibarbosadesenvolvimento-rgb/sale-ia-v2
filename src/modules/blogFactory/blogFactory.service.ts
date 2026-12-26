@@ -300,7 +300,7 @@ export class BlogFactoryService {
         data: { status: 'SENT_TO_WORDPRESS_DRAFT' }
       })
     ]);
-    return { draftClaimsRecovered: drafts.count, liveClaimsRecovered: live.count };
+    return { draftClaimsRecovered: drafts?.count ?? 0, liveClaimsRecovered: live?.count ?? 0 };
   }
 
   async publishArticle(id: string) {
