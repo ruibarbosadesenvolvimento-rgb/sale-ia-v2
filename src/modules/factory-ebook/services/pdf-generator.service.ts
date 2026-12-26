@@ -91,6 +91,7 @@ export class PDFGeneratorService {
 
       let validatedCoverPath: string | null = null;
       if (config.coverPath) {
+        fs.mkdirSync(COVER_DIR, { recursive: true });
         validatedCoverPath = resolveEbookAssetPath(config.coverPath, 'cover');
         if (!validatedCoverPath) return { sucesso: false, erro: 'FACTORY_EBOOK_COVER_PATH_INVALID' };
       }
