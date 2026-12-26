@@ -1,7 +1,12 @@
+jest.mock('../src/services/prospecting/providers/businessProspectingManager', () => ({
+  businessProspectingManager: { getActiveProvider: jest.fn(() => ({ name: 'OPEN_PLACES' })) },
+}));
+
 jest.mock('../src/services/prospecting/websiteProspectorService', () => ({
   websiteProspectorService: { searchProspects: jest.fn() },
 }));
 
+import { businessProspectingManager } from '../src/services/prospecting/providers/businessProspectingManager';
 import { websiteProspectorService } from '../src/services/prospecting/websiteProspectorService';
 import { hunterProspectorService } from '../src/services/hunterProspectorService';
 
@@ -24,6 +29,13 @@ describe('Hunter Prospector modes', () => {
     expect(websiteProspectorService.searchProspects).toHaveBeenCalledWith(expect.objectContaining({
       niche: 'Clínicas', city: 'Vitória', region: 'Vitória', state: 'ES', maxResults: 100,
     }));
+  });
+
+  it('fails fast when no real prospecting provider is configured', async () => {
+    (businessProspectingManager.getActiveProvider as jest.Mock).mockReturnValue(null);
+    await expect(hunterProspectorService.search({ mode: 'WEBSITE_CLIENTS', region: 'Brasil' }))
+      .rejects.toThrow('PROSPECTING_NOT_CONFIGURED');
+    expect(websiteProspectorService.searchProspects).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown mode', async () => {
