@@ -190,15 +190,27 @@
       const result = data.data || {};
       const failures = Number(result.failedNichesCount || 0);
       output.className = failures ? 'prospect-result show' : 'prospect-result show ok';
+      const summary = mode === 'WEBSITE_CLIENTS'
+        ? 'Oportunidades qualificadas para sites: ' + escapeHtml(result.totalQualified ?? 0) + '<br>' +
+          'Novos prospects: ' + escapeHtml(result.totalCreated ?? 0) +
+          ' · Atualizados: ' + escapeHtml(result.totalUpdated ?? 0) +
+          ' · Duplicados: ' + escapeHtml(result.totalDuplicates ?? 0) + '<br>' +
+          'Auditorias realizadas: ' + escapeHtml(result.totalAudited ?? 0)
+        : 'Novos leads: ' + escapeHtml(result.totalCreated ?? 0) +
+          ' · Atualizados: ' + escapeHtml(result.totalUpdated ?? 0) +
+          ' · Duplicados: ' + escapeHtml(result.totalDuplicates ?? 0);
+      const leadRows = mode === 'SEGMENT_REGION' && Array.isArray(result.businesses)
+        ? result.businesses.slice(0, 10).map(item =>
+          '<li>' + escapeHtml(item.name || 'Empresa') + ' — ' +
+          escapeHtml(item.city || '') + (item.phone ? ' · ' + escapeHtml(item.phone) : '') + '</li>'
+        ).join('')
+        : '';
       output.innerHTML = '<b>Pesquisa concluída.</b><br>' +
         'Empresas encontradas: ' + escapeHtml(result.totalFound ?? 0) + '<br>' +
-        'Oportunidades qualificadas para sites: ' + escapeHtml(result.totalQualified ?? 0) + '<br>' +
-        'Novos cadastros: ' + escapeHtml(result.totalCreated ?? 0) +
-        ' · Atualizados: ' + escapeHtml(result.totalUpdated ?? 0) +
-        ' · Duplicados: ' + escapeHtml(result.totalDuplicates ?? 0) + '<br>' +
-        'Auditorias realizadas: ' + escapeHtml(result.totalAudited ?? 0) +
+        summary +
+        (leadRows ? '<br><br><b>Leads encontrados:</b><ul>' + leadRows + '</ul>' : '') +
         (failures ? '<br><b>Atenção:</b> ' + escapeHtml(failures) + ' nichos tiveram falha parcial.' : '') +
-        '<br><br>Os prospects foram salvos na base da RB Factory. Abra “Prospects” para revisar e gerar demonstrações.';
+        '<br><br>Os registros foram salvos no banco do SALE-IA.';
       toast('Hunter Prospector concluiu a pesquisa');
       await refreshAll();
     } catch (error) {
