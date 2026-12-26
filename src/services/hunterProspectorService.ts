@@ -132,11 +132,11 @@ export class HunterProspectorService {
         take: 100,
       });
       const normalizeText = (value: unknown) => String(value || '')
-        .trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+        .trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]/g, '');
-      const normalizePhone = (value: unknown) => String(value || '').replace(/\\D/g, '');
+      const normalizePhone = (value: unknown) => String(value || '').replace(/\D/g, '');
       const normalizeDomain = (value: unknown) => {
-        try { return new URL(/^https?:\\/\\//i.test(String(value)) ? String(value) : 'https://' + String(value)).hostname.toLowerCase().replace(/^www\\./, ''); }
+        try { return new URL(/^https?:\/\//i.test(String(value)) ? String(value) : 'https://' + String(value)).hostname.toLowerCase().replace(/^www\./, ''); }
         catch { return ''; }
       };
       const incomingPhone = normalizePhone(phone);
