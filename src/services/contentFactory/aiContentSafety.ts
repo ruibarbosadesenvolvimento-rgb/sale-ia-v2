@@ -1,4 +1,4 @@
-export function parseAIJsonObject<T extends Record<string, unknown> = Record<string, unknown>>(raw: string): T {
+export function parseAIJsonObject<T extends object = Record<string, unknown>>(raw: string): T {
   const text = String(raw || '').trim()
     .replace(/^\`\`\`(?:json)?\s*/i, '')
     .replace(/\s*\`\`\`$/, '')
