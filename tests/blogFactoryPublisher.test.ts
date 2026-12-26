@@ -1,4 +1,4 @@
-import { sendWordPressDraft } from '../src/modules/blogFactory/wordpressPublisher';
+import { sendWordPressDraft, publishWordPressPost } from '../src/modules/blogFactory/wordpressPublisher';
 
 describe('WordPress publisher', () => {
   const oldUrl = process.env.BLOG_FACTORY_WORDPRESS_URL;
@@ -67,6 +67,40 @@ describe('WordPress publisher', () => {
     await expect(sendWordPressDraft({ title: 'Article', slug: 'embedded-credentials', excerpt: '', body: '<p>Text</p>' }))
       .rejects.toThrow('WORDPRESS_INVALID_URL');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('publishes an existing WordPress draft only after confirming its current status', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 51, status: 'draft', link: 'https://example.test/?p=51' }) } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 51, status: 'publish', link: 'https://example.test/article-51' }) } as Response);
+
+    const result = await publishWordPressPost(51);
+
+    expect(result).toMatchObject({ id: 51, status: 'publish' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/wp-json/wp/v2/posts/51?context=edit');
+    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe('POST');
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({ status: 'publish' });
+  });
+
+  it('is idempotent when WordPress already reports the post as published', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true, json: async () => ({ id: 52, status: 'publish', link: 'https://example.test/already-live' })
+    } as Response);
+
+    const result = await publishWordPressPost(52);
+
+    expect(result.status).toBe('publish');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to publish a WordPress post that is not a draft', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true, json: async () => ({ id: 53, status: 'pending' })
+    } as Response);
+
+    await expect(publishWordPressPost(53)).rejects.toThrow('WORDPRESS_POST_NOT_DRAFT');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
 });
