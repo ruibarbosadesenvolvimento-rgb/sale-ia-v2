@@ -16,9 +16,9 @@ function parseSettings(workspace: SocialWorkspace): Record<string, any> {
 
 export function resolveAutomationPlatforms(settings: Record<string, any>): Array<typeof PLATFORMS[number]> {
   if (!Array.isArray(settings.autoPublishPlatforms)) return [...PLATFORMS];
-  const selected = settings.autoPublishPlatforms.filter((value: unknown): value is typeof PLATFORMS[number] =>
-    typeof value === 'string' && (PLATFORMS as readonly string[]).includes(value)
-  );
+  const selected = settings.autoPublishPlatforms
+    .map((value: unknown) => typeof value === 'string' ? value.trim().toUpperCase() : '')
+    .filter((value: string): value is typeof PLATFORMS[number] => (PLATFORMS as readonly string[]).includes(value));
   return [...new Set(selected)];
 }
 function localDate(timeZone: string, date = new Date()): string {
