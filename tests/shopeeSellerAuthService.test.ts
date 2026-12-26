@@ -1,10 +1,20 @@
 import { createHmac } from 'crypto';
 
 const mockStored: { value?: any } = {};
+const mockState = new Map<string, string>();
 jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
   prisma: {
     affiliateNetwork: {
       upsert: jest.fn().mockResolvedValue({ id: 'shopee-network-id' }),
+    },
+    systemConfig: {
+      create: jest.fn(async ({ data }: any) => { mockState.set(data.key, data.value); return data; }),
+      findUnique: jest.fn(async ({ where }: any) => mockState.has(where.key) ? { key: where.key, value: mockState.get(where.key) } : null),
+      findMany: jest.fn(async () => Array.from(mockState.entries()).map(([key, value]) => ({ key, value }))),
+      deleteMany: jest.fn(async ({ where }: any) => {
+        if (mockState.get(where.key) !== where.value) return { count: 0 };
+        mockState.delete(where.key); return { count: 1 };
+      }),
     },
   },
 }));
@@ -27,6 +37,7 @@ describe('Shopee Seller OAuth and token rotation', () => {
 
   beforeEach(() => {
     mockStored.value = undefined;
+    mockState.clear();
     process.env.SHOPEE_PARTNER_ID = '123456';
     process.env.SHOPEE_PARTNER_KEY = 'partner-secret-key';
     process.env.SHOPEE_SELLER_REDIRECT_URI = 'https://example.com/api/mercadolivre/dropshipping/shopee-seller/oauth/callback';
@@ -46,7 +57,7 @@ describe('Shopee Seller OAuth and token rotation', () => {
       ok: true,
       json: async () => ({ access_token: 'access-1', refresh_token: 'refresh-1', expire_in: 14400 }),
     } as any);
-    const authorizationUrl = new URL(shopeeSellerAuthService.createAuthorizationUrl());
+    const authorizationUrl = new URL(await shopeeSellerAuthService.createAuthorizationUrl());
     const timestamp = authorizationUrl.searchParams.get('timestamp') || '';
     const signature = createHmac('sha256', 'partner-secret-key')
       .update('123456/api/v2/shop/auth_partner' + timestamp).digest('hex');

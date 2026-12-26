@@ -19,7 +19,6 @@ type StoredTokens = {
   refreshTokenExpiresAt: number;
 };
 
-const states = new Map<string, number>();
 const refreshes = new Map<string, Promise<StoredTokens>>();
 
 function partnerConfig() {
@@ -104,10 +103,20 @@ async function loadTokens(): Promise<StoredTokens> {
 }
 
 export const shopeeSellerAuthService = {
-  createAuthorizationUrl() {
+  async createAuthorizationUrl() {
     const { partnerId, partnerKey, redirectUri } = partnerConfig();
     const state = crypto.randomBytes(32).toString('hex');
-    states.set(state, Date.now() + STATE_TTL_MS);
+    const staleStates = await prisma.systemConfig.findMany({
+      where: { key: { startsWith: 'shopee.oauth.state.' } },
+      select: { key: true, value: true }, take: 200,
+    });
+    await Promise.all(staleStates.filter((item: { value: string }) => !Number.isFinite(Number(item.value)) || Number(item.value) < Date.now())
+      .map((item: { key: string; value: string }) => prisma.systemConfig.deleteMany({ where: { key: item.key, value: item.value } })));
+    const expiresAt = Date.now() + STATE_TTL_MS;
+    const stateKey = 'shopee.oauth.state.' + crypto.createHash('sha256').update(state).digest('hex');
+    await prisma.systemConfig.create({
+      data: { key: stateKey, value: String(expiresAt), description: 'Shopee Seller OAuth one-time state; expires automatically on callback.' },
+    });
     const timestamp = Math.floor(Date.now() / 1000);
     const url = new URL(BASE_URL + AUTH_PATH);
     url.searchParams.set('partner_id', String(partnerId));
@@ -118,9 +127,14 @@ export const shopeeSellerAuthService = {
   },
 
   async completeAuthorization(code: string, shopId: number, state: string) {
-    const expiresAt = states.get(state);
-    states.delete(state);
-    if (!expiresAt || expiresAt < Date.now()) throw new Error('SHOPEE_SELLER_OAUTH_INVALID_STATE');
+    if (!/^[a-f0-9]{64}$/.test(state)) throw new Error('SHOPEE_SELLER_OAUTH_INVALID_STATE');
+    const stateKey = 'shopee.oauth.state.' + crypto.createHash('sha256').update(state).digest('hex');
+    const storedState = await prisma.systemConfig.findUnique({ where: { key: stateKey } });
+    if (!storedState) throw new Error('SHOPEE_SELLER_OAUTH_INVALID_STATE');
+    const consumed = await prisma.systemConfig.deleteMany({ where: { key: stateKey, value: storedState.value } });
+    if (consumed.count !== 1 || !Number.isFinite(Number(storedState.value)) || Number(storedState.value) < Date.now()) {
+      throw new Error('SHOPEE_SELLER_OAUTH_INVALID_STATE');
+    }
     if (!/^[A-Za-z0-9_-]{8,4096}$/.test(code) || !Number.isSafeInteger(shopId) || shopId <= 0) {
       throw new Error('SHOPEE_SELLER_OAUTH_CALLBACK_INVALID');
     }
