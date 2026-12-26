@@ -66,7 +66,7 @@ describe('Hunter Prospector modes', () => {
   it('updates an existing generic business without erasing known contact data', async () => {
     (businessProspectingManager.searchBusinesses as jest.Mock).mockResolvedValue({
       provider: 'OPEN_PLACES',
-      businesses: [{ name: 'Empresa Existente', city: 'Campinas', state: 'SP', phone: null, website: null }],
+      businesses: [{ name: 'Empresa Existente', city: 'Campinas', state: 'SP', address: 'Rua A, 10', phone: null, website: null }],
     });
     (prisma.business.findMany as jest.Mock).mockResolvedValue([{
       id: 'existing-1', name: 'Empresa Existente', city: 'Campinas', state: 'SP', address: 'Rua A, 10',
