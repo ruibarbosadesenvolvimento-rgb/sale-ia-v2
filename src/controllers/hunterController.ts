@@ -1,10 +1,21 @@
 import { Request, Response } from 'express';
 import { hunterService } from '../services/hunterService';
+import { hunterProspectorService } from '../services/hunterProspectorService';
 
 function ok(res:Response,data:any){ return res.json({success:true,data}); }
 function fail(res:Response,e:any){ return res.status(500).json({success:false,error:e?.message||'HUNTER_ERROR'}); }
 
 export const hunterController = {
+  async prospect(req:Request,res:Response){
+    try {
+      return ok(res, await hunterProspectorService.search(req.body || {}));
+    } catch (e:any) {
+      const code = e?.message || 'HUNTER_PROSPECTING_ERROR';
+      const status = ['HUNTER_MODE_INVALID','HUNTER_LOCATION_REQUIRED','HUNTER_SEGMENT_REQUIRED'].includes(code) ? 400
+        : code.startsWith('PROSPECTING_NOT_CONFIGURED') ? 503 : 500;
+      return res.status(status).json({ success:false, error:code });
+    }
+  },
   async research(req:Request,res:Response){ try{return ok(res,await hunterService.researchMarket(req.body));}catch(e){return fail(res,e);} },
   async dashboard(req:Request,res:Response){ try{return ok(res,await hunterService.dashboard());}catch(e){return fail(res,e);} },
   async opportunities(req:Request,res:Response){ try{return ok(res,await hunterService.listOpportunities());}catch(e){return fail(res,e);} },
