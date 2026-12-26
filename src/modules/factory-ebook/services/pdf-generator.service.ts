@@ -136,6 +136,7 @@ export class PDFGeneratorService {
             tema,
             paginas: numPaginas + 1,
             tamanho,
+            capa: config.capaDura ? 'Capa dura' : 'Capa comum',
             encadernacaoSolicitada: config.capaDura ? 'Capa Dura' : 'Capa Mole',
             capaIncluidaNoInteriorPDF: false,
             arquivoCapaSeparado: validatedCoverPath,
