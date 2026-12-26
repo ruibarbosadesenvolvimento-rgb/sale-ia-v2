@@ -215,7 +215,10 @@
       await refreshAll();
     } catch (error) {
       output.className = 'prospect-result show err';
-      output.textContent = 'Não foi possível concluir: ' + (error?.message || 'HUNTER_PROSPECTING_ERROR');
+      const code = error?.message || 'HUNTER_PROSPECTING_ERROR';
+      output.textContent = code === 'PROSPECTING_NOT_CONFIGURED'
+        ? 'Nenhum provedor de prospecção está configurado. Configure OPEN_PLACES_API_KEY + OPEN_PLACES_ENABLED=true ou GOOGLE_PLACES_API_KEY + GOOGLE_PLACES_ENABLED=true no servidor.'
+        : 'Não foi possível concluir: ' + code;
       toast('Falha no Hunter Prospector');
     } finally {
       button.disabled = false;
