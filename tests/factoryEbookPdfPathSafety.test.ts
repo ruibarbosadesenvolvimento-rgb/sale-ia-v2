@@ -46,4 +46,27 @@ describe('Factory Ebook PDF asset path safety', () => {
 
     expect(result).toMatchObject({ sucesso: false, erro: 'FACTORY_EBOOK_IMAGE_PATH_INVALID' });
   });
+  it('reports the actual interior page count and never invents KDP pricing', async () => {
+    const service = new PDFGeneratorService();
+    const result: any = await service.gerarLivroColorir({
+      titulo: 'Metadata Check ' + Date.now(),
+      tema: 'Animais',
+      numeroPaginas: 2,
+      imagens: [],
+      promptsImagem: ['animal 1', 'animal 2'],
+    });
+
+    try {
+      expect(result.sucesso).toBe(true);
+      expect(result.metadata.paginas).toBe(3);
+      expect(result.metadata.capaIncluidaNoInteriorPDF).toBe(false);
+      expect(result.metadata.status).toBe('REVIEW_REQUIRED');
+      expect(result.metadata).not.toHaveProperty('precoSugerido');
+      expect(fs.existsSync(result.pdfPath)).toBe(true);
+    } finally {
+      if (result.pdfPath && fs.existsSync(result.pdfPath)) fs.unlinkSync(result.pdfPath);
+      if (result.metadataPath && fs.existsSync(result.metadataPath)) fs.unlinkSync(result.metadataPath);
+    }
+  });
+
 });
