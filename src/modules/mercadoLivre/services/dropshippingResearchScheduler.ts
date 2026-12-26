@@ -27,19 +27,27 @@ async function upsertAlert(input: {
   }
 }
 
-async function collectWatch(query: string): Promise<void> {
-  const watch = await prisma.dropshippingResearchWatch.findUnique({ where: { query } });
-  if (!watch || !watch.enabled) return;
+async function collectWatch(input: { id: string; query: string; nextRunAt: Date | null; intervalMinutes: number }): Promise<void> {
   const startedAt = new Date();
-  await prisma.dropshippingResearchWatch.update({
-    where: { id: watch.id },
+  // Claim the due watch with compare-and-set semantics. If another app instance
+  // already claimed this exact schedule slot, updateMany returns count=0.
+  const claim = await prisma.dropshippingResearchWatch.updateMany({
+    where: {
+      id: input.id,
+      enabled: true,
+      nextRunAt: input.nextRunAt,
+    },
     data: {
       lastStatus: 'RUNNING',
       lastRunAt: startedAt,
-      nextRunAt: new Date(startedAt.getTime() + watch.intervalMinutes * 60_000),
+      nextRunAt: new Date(startedAt.getTime() + input.intervalMinutes * 60_000),
       lastError: null,
     },
   });
+  if (claim.count !== 1) return;
+
+  const watch = await prisma.dropshippingResearchWatch.findUnique({ where: { id: input.id } });
+  if (!watch || !watch.enabled) return;
 
   try {
     const result = await searchMercadoLivreCatalog(watch.query, 20);
@@ -140,9 +148,11 @@ export async function runDueDropshippingResearchWatches(): Promise<void> {
       },
       orderBy: [{ nextRunAt: 'asc' }, { updatedAt: 'asc' }],
       take: 3,
-      select: { query: true },
+      select: { id: true, query: true, nextRunAt: true, intervalMinutes: true },
     });
-    for (const watch of due) await collectWatch(watch.query);
+    for (const watch of due) {
+      await collectWatch({ id: watch.id, query: watch.query, nextRunAt: watch.nextRunAt, intervalMinutes: watch.intervalMinutes });
+    }
 
     // Official trend rankings refresh weekly. Categories are opt-in and configured
     // as comma/semicolon-separated MLB category IDs; no API calls are made without
