@@ -5,6 +5,7 @@ const router=Router();
 router.use(adminAuthorization);
 router.post('/research', hunterController.research);
 router.post('/prospect', hunterController.prospect);
+router.get('/businesses', hunterController.businesses);
 router.get('/dashboard',hunterController.dashboard);
 router.get('/opportunities',hunterController.opportunities);
 router.post('/opportunities',hunterController.createOpportunity);
