@@ -120,6 +120,97 @@
     if (modal) modal.classList.remove('open');
   }
 
+  function startHunterProspector() {
+    const modal = $('hunterProspectorModal');
+    if (!modal) return;
+    modal.classList.add('open');
+    const output = $('hpResult');
+    if (output) {
+      output.className = 'prospect-result';
+      output.textContent = '';
+    }
+    toggleHunterSegment();
+  }
+
+  function closeHunterProspector() {
+    const modal = $('hunterProspectorModal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function toggleHunterSegment() {
+    const mode = $('hpMode')?.value || 'WEBSITE_CLIENTS';
+    const field = $('hpSegmentField');
+    const input = $('hpSegment');
+    const label = field?.querySelector('label');
+    if (!field || !input || !label) return;
+    const required = mode === 'SEGMENT_REGION';
+    input.required = required;
+    label.textContent = required ? 'Segmento obrigatório' : 'Segmento (opcional no modo clientes para sites)';
+    input.placeholder = required
+      ? 'Ex.: clínicas, cosméticos, contabilidades'
+      : 'Opcional: limitar a busca a um segmento';
+  }
+
+  async function runHunterProspector(event) {
+    if (event) event.preventDefault();
+    const button = $('hpSubmit');
+    const output = $('hpResult');
+    if (!button || !output) return;
+
+    const mode = $('hpMode')?.value || 'WEBSITE_CLIENTS';
+    const segment = $('hpSegment')?.value.trim() || '';
+    if (mode === 'SEGMENT_REGION' && !segment) {
+      output.className = 'prospect-result show err';
+      output.textContent = 'Informe o segmento que deseja pesquisar.';
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Pesquisando empresas…';
+    output.className = 'prospect-result show';
+    output.textContent = 'Consultando provedores configurados, removendo duplicidades e qualificando oportunidades…';
+
+    try {
+      const payload = {
+        mode,
+        city: $('hpCity')?.value.trim() || '',
+        state: $('hpState')?.value.trim().toUpperCase() || '',
+        region: $('hpRegion')?.value.trim() || '',
+        country: $('hpCountry')?.value.trim().toUpperCase() || 'BR',
+        segment,
+        maxResults: Number($('hpMax')?.value || 25),
+      };
+      const response = await apiFetch(API + '/hunter/prospect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
+      const result = data.data || {};
+      const failures = Number(result.failedNichesCount || 0);
+      output.className = failures ? 'prospect-result show' : 'prospect-result show ok';
+      output.innerHTML = '<b>Pesquisa concluída.</b><br>' +
+        'Empresas encontradas: ' + escapeHtml(result.totalFound ?? 0) + '<br>' +
+        'Oportunidades qualificadas para sites: ' + escapeHtml(result.totalQualified ?? 0) + '<br>' +
+        'Novos cadastros: ' + escapeHtml(result.totalCreated ?? 0) +
+        ' · Atualizados: ' + escapeHtml(result.totalUpdated ?? 0) +
+        ' · Duplicados: ' + escapeHtml(result.totalDuplicates ?? 0) + '<br>' +
+        'Auditorias realizadas: ' + escapeHtml(result.totalAudited ?? 0) +
+        (failures ? '<br><b>Atenção:</b> ' + escapeHtml(failures) + ' nichos tiveram falha parcial.' : '') +
+        '<br><br>Os prospects foram salvos na base da RB Factory. Abra “Prospects” para revisar e gerar demonstrações.';
+      toast('Hunter Prospector concluiu a pesquisa');
+      await refreshAll();
+    } catch (error) {
+      output.className = 'prospect-result show err';
+      output.textContent = 'Não foi possível concluir: ' + (error?.message || 'HUNTER_PROSPECTING_ERROR');
+      toast('Falha no Hunter Prospector');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Iniciar prospecção';
+    }
+  }
+
   async function runProspecting(event) {
     if (event) event.preventDefault();
     const button = $('prospectSubmit');
@@ -457,6 +548,7 @@
 
   bind('btnAdminKey', setAdminKey);
   bind('btnProspect', startProspecting);
+  bind('btnHunterProspector', startHunterProspector);
   bind('btnRefresh', refreshAll);
   bind('sellerToggle', toggleSeller);
   bind('sellerCommandToggle', toggleSeller);
@@ -467,6 +559,10 @@
 
   window.setAdminKey = setAdminKey;
   window.startProspecting = startProspecting;
+  window.startHunterProspector = startHunterProspector;
+  window.closeHunterProspector = closeHunterProspector;
+  window.toggleHunterSegment = toggleHunterSegment;
+  window.runHunterProspector = runHunterProspector;
   window.closeProspecting = closeProspecting;
   window.runProspecting = runProspecting;
   window.openProspects = openProspects;
