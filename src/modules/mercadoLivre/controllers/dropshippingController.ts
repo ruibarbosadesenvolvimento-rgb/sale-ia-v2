@@ -27,15 +27,16 @@ function hasValidEvidenceShape(value: unknown): boolean {
     'SUPPLIER_OFFICIAL_CATALOG', 'MARKETPLACE_OFFICIAL_API',
     'LICENSED_RESEARCH_PROVIDER', 'MANUAL_VERIFICATION',
   ];
-  return typeof value.sourceName === 'string' &&
+  return typeof value.sourceName === 'string' && value.sourceName.trim().length > 0 && value.sourceName.length <= 200 &&
     typeof value.sourceKind === 'string' && sourceKinds.includes(value.sourceKind) &&
-    typeof value.collectedAt === 'string' &&
-    typeof value.field === 'string' &&
+    typeof value.collectedAt === 'string' && value.collectedAt.length <= 40 &&
+    typeof value.field === 'string' && value.field.trim().length > 0 && value.field.length <= 100 &&
     ['string', 'number', 'boolean'].includes(typeof value.value) &&
+    (typeof value.value !== 'string' || value.value.length <= 2000) &&
     typeof value.confidencePct === 'number' && Number.isFinite(value.confidencePct) &&
-    (value.sourceUrl === undefined || typeof value.sourceUrl === 'string') &&
-    (value.observedAt === undefined || typeof value.observedAt === 'string') &&
-    (value.notes === undefined || typeof value.notes === 'string');
+    (value.sourceUrl === undefined || (typeof value.sourceUrl === 'string' && value.sourceUrl.length <= 2048)) &&
+    (value.observedAt === undefined || (typeof value.observedAt === 'string' && value.observedAt.length <= 40)) &&
+    (value.notes === undefined || (typeof value.notes === 'string' && value.notes.length <= 2000));
 }
 
 function numericFieldsPresent(value: Record<string, unknown>, fields: string[]): boolean {
