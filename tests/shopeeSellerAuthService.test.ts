@@ -10,6 +10,7 @@ jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
     systemConfig: {
       create: jest.fn(async ({ data }: any) => { mockState.set(data.key, data.value); return data; }),
       findUnique: jest.fn(async ({ where }: any) => mockState.has(where.key) ? { key: where.key, value: mockState.get(where.key) } : null),
+      findMany: jest.fn(async () => Array.from(mockState.entries()).map(([key, value]) => ({ key, value }))),
       deleteMany: jest.fn(async ({ where }: any) => {
         if (mockState.get(where.key) !== where.value) return { count: 0 };
         mockState.delete(where.key); return { count: 1 };
