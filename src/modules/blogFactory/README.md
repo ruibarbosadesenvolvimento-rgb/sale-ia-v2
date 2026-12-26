@@ -7,7 +7,7 @@ Módulo editorial para descobrir pautas em RSS/Atom, gerar rascunhos originais, 
 - Deduplicação de pautas por URL e título.
 - Priorização heurística por recência (não mede visualizações nem viralização real).
 - Persistência de pautas e artigos via Prisma/SQLite.
-- Geração de artigo original via endpoint compatível com OpenAI Chat Completions.
+- Geração de artigo original pelo gerenciador central de provedores de IA, com fallback conforme `AI_PROVIDER_ORDER`.
 - Ciclo periódico opcional, limite de artigos por ciclo e proteção contra ciclos sobrepostos.
 - Painel em `/blog-factory.html`.
 - API administrativa protegida por `x-sale-ia-admin-key`.
@@ -19,8 +19,9 @@ Módulo editorial para descobrir pautas em RSS/Atom, gerar rascunhos originais, 
 - `BLOG_FACTORY_AUTORUN_ENABLED=true`: inicia pesquisa periódica ao iniciar o servidor.
 - `BLOG_FACTORY_INTERVAL_MS=21600000`: intervalo padrão de 6 horas; mínimo de 1 minuto e máximo de 7 dias. O scheduler só inicia quando `BLOG_FACTORY_AUTORUN_ENABLED=true`.
 - `BLOG_FACTORY_AI_ENABLED=true`: ativa geração de rascunhos durante o ciclo.
-- `OPENAI_API_KEY`: chave usada pelo endpoint OpenAI Chat Completions; não versionar. O endpoint é fixo em `https://api.openai.com/v1/chat/completions`.
-- `BLOG_FACTORY_AI_MODEL`: modelo, padrão `gpt-4o-mini`.
+- `AI_PROVIDER_ORDER`: ordem de preferência compartilhada pelo SALE-IA (por exemplo `gemini,groq,ollama,openai`).
+- Configure as credenciais dos provedores escolhidos (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`); Ollama requer `OLLAMA_ENABLED=true` e Qwen requer `QWEN_ENABLED=true`.
+- `AI_PROVIDER_FALLBACK_ENABLED=true`: permite tentar o próximo provedor quando o atual falhar. O status do Blog Factory lista apenas provedores disponíveis, sem expor chaves.
 - `BLOG_FACTORY_MAX_ARTICLES_PER_CYCLE=3`: limite por ciclo (1–10).
 - WordPress: `BLOG_FACTORY_WORDPRESS_URL`, `BLOG_FACTORY_WORDPRESS_USERNAME`, `BLOG_FACTORY_WORDPRESS_APP_PASSWORD`.
 

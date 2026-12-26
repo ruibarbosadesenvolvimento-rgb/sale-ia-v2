@@ -1,7 +1,7 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../mercadoLivre/lib/prisma';
+import { aiProviderManager } from '../../services/ai/aiProviderManager';
 import { sendWordPressDraft } from './wordpressPublisher';
-
-const prisma = new PrismaClient();
 const MAX_FEEDS = 20;
 const ARTICLE_MIN_LENGTH = 500;
 
@@ -52,6 +52,39 @@ function errorCode(error: unknown): string {
   return error instanceof Error ? error.message : 'INTERNAL_ERROR';
 }
 
+export function parseGeneratedArticle(raw: string): {title?: string; excerpt?: string; body?: string; category?: string} {
+  const text = String(raw || '').trim()
+    .replace(/^\`\`\`(?:json)?\s*/i, '')
+    .replace(/\s*\`\`\`$/, '')
+    .trim();
+  try { return JSON.parse(text); } catch {}
+
+  const start = text.indexOf('{');
+  if (start < 0) throw new Error('AI_PROVIDER_INVALID_JSON');
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}') {
+      depth--;
+      if (depth === 0) {
+        try { return JSON.parse(text.slice(start, index + 1)); }
+        catch { throw new Error('AI_PROVIDER_INVALID_JSON'); }
+      }
+    }
+  }
+  throw new Error('AI_PROVIDER_INVALID_JSON');
+}
+
 export class BlogFactoryService {
   async getStatus() {
     const [topics, drafts, approved, sent] = await Promise.all([
@@ -60,13 +93,16 @@ export class BlogFactoryService {
       prisma.blogFactoryArticle.count({ where: { status: 'APPROVED' } }),
       prisma.blogFactoryArticle.count({ where: { status: 'SENT_TO_WORDPRESS_DRAFT' } })
     ]);
+    const availableProviders = aiProviderManager.getAvailableProviders().filter(provider => provider.available);
+    const feeds = configuredFeeds();
     return {
       module: 'blog-factory-ia',
-      status: configuredFeeds().length === 0 ? 'CONFIGURATION_REQUIRED' : !process.env.OPENAI_API_KEY ? 'AI_NOT_CONFIGURED' : 'READY',
+      status: feeds.length === 0 ? 'CONFIGURATION_REQUIRED' : availableProviders.length === 0 ? 'AI_NOT_CONFIGURED' : 'READY',
       automationEnabled: String(process.env.BLOG_FACTORY_AUTORUN_ENABLED || '').toLowerCase() === 'true',
-      aiConfigured: Boolean(process.env.OPENAI_API_KEY),
+      aiConfigured: availableProviders.length > 0,
+      aiProviders: availableProviders.map(({ name, model }) => ({ name, model })),
       wordpressConfigured: Boolean(process.env.BLOG_FACTORY_WORDPRESS_URL && process.env.BLOG_FACTORY_WORDPRESS_USERNAME && process.env.BLOG_FACTORY_WORDPRESS_APP_PASSWORD),
-      feedsConfigured: configuredFeeds().length,
+      feedsConfigured: feeds.length,
       counts: { topics, drafts, approved, sentToWordPressDraft: sent }
     };
   }
@@ -135,7 +171,6 @@ export class BlogFactoryService {
     if (!topic) throw new Error('TOPIC_NOT_FOUND');
     const existingArticle = await prisma.blogFactoryArticle.findFirst({ where: { topicId } });
     if (existingArticle) throw new Error('TOPIC_ALREADY_HAS_ARTICLE');
-    if (!process.env.OPENAI_API_KEY) throw new Error('AI_PROVIDER_NOT_CONFIGURED');
 
     // Claim the topic atomically so simultaneous manual/scheduled requests cannot generate duplicates.
     const claim = await prisma.blogFactoryTopic.updateMany({
@@ -149,26 +184,18 @@ export class BlogFactoryService {
     }
 
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
-        signal: AbortSignal.timeout(60000),
-        body: JSON.stringify({
-          model: process.env.BLOG_FACTORY_AI_MODEL || 'gpt-4o-mini',
-          temperature: 0.5,
-          messages: [
-            { role: 'system', content: 'Você é um editor SEO. Escreva em português brasileiro um artigo original, útil e factual, com título, resumo e corpo em HTML seguro. Não invente dados nem copie a fonte. Cite a fonte original e diferencie fatos de opinião. Retorne JSON válido com title, excerpt, body, category. body deve conter HTML sem scripts, iframes ou estilos inline. Nunca publique automaticamente.' },
-            { role: 'user', content: JSON.stringify({ tema: topic.title, resumoFonte: topic.summary, fonte: topic.sourceUrl, instrucoes: 'Produza artigo de pelo menos 600 palavras, com subtítulos H2/H3, introdução, conclusão e CTA moderado. Use apenas informações suportadas pela fonte ou conhecimento geral confiável.' }) }
-          ],
-          response_format: { type: 'json_object' }
-        })
-      });
-      if (!response.ok) throw new Error('AI_PROVIDER_HTTP_' + response.status);
-      const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-      const raw = data.choices?.[0]?.message?.content;
-      if (!raw) throw new Error('AI_PROVIDER_EMPTY_RESPONSE');
-      let generated: {title?: string; excerpt?: string; body?: string; category?: string};
-      try { generated = JSON.parse(raw); } catch { throw new Error('AI_PROVIDER_INVALID_JSON'); }
+      const prompt = [
+        'Você é um editor SEO. Escreva em português brasileiro um artigo original, útil e factual.',
+        'Não invente dados nem copie a fonte. Cite a fonte original e diferencie fatos de opinião.',
+        'Retorne somente um objeto JSON com title, excerpt, body e category.',
+        'body deve conter HTML editorial seguro, sem scripts, iframes ou estilos inline. Nunca publique automaticamente.',
+        'Produza artigo de pelo menos 600 palavras, com subtítulos H2/H3, introdução, conclusão e CTA moderado.',
+        'Use apenas informações suportadas pela fonte ou conhecimento geral confiável.',
+        JSON.stringify({ tema: topic.title, resumoFonte: topic.summary, fonte: topic.sourceUrl }),
+      ].join('\n');
+      const generation = await aiProviderManager.generateWithMetadata({ prompt, temperature: 0.5, jsonMode: true });
+      if (!generation?.text) throw new Error('AI_PROVIDER_GENERATION_FAILED');
+      const generated = parseGeneratedArticle(generation.text);
       const title = String(generated.title || topic.title).trim().slice(0, 300);
       const excerpt = String(generated.excerpt || topic.summary).trim().slice(0, 1000);
       const body = sanitizeEditorialHtml(String(generated.body || ''));
@@ -178,7 +205,7 @@ export class BlogFactoryService {
       for (let suffix = 2; await prisma.blogFactoryArticle.findUnique({ where: { slug } }); suffix++) slug = baseSlug.slice(0, 80) + '-' + suffix;
       const article = await prisma.blogFactoryArticle.create({
         data: { topicId, title, slug, excerpt, body, category: generated.category ? String(generated.category).slice(0, 100) : null,
-          status: 'DRAFT', sourceUrls: JSON.stringify([topic.sourceUrl]), qualityNotes: JSON.stringify(['Revisão humana necessária antes de qualquer publicação.']) }
+          status: 'DRAFT', sourceUrls: JSON.stringify([topic.sourceUrl]), qualityNotes: JSON.stringify(['Revisão humana necessária antes de qualquer publicação.', `IA: ${generation.provider}/${generation.model}${generation.fallback ? ' (fallback)' : ''}.`]) }
       });
       await prisma.blogFactoryTopic.update({ where: { id: topicId }, data: { status: 'ARTICLE_CREATED' } });
       return article;
@@ -282,8 +309,11 @@ export class BlogFactoryService {
         data: { status: existing ? 'ARTICLE_CREATED' : 'DISCOVERED' }
       });
     }
+    const aiRequested = String(process.env.BLOG_FACTORY_AI_ENABLED || '').toLowerCase() === 'true';
+    const aiAvailable = aiProviderManager.getAvailableProviders().some(provider => provider.available);
+    if (aiRequested && !aiAvailable) throw new Error('AI_PROVIDER_NOT_CONFIGURED');
+    const aiEnabled = aiRequested && aiAvailable;
     const research = await this.discoverTrends();
-    const aiEnabled = String(process.env.BLOG_FACTORY_AI_ENABLED || '').toLowerCase() === 'true';
     const maxConfigured = Number(process.env.BLOG_FACTORY_MAX_ARTICLES_PER_CYCLE || 3);
     const maxArticles = Number.isFinite(maxConfigured) ? Math.max(1, Math.min(10, Math.floor(maxConfigured))) : 3;
     const topics = aiEnabled ? await prisma.blogFactoryTopic.findMany({ where: { status: 'DISCOVERED' }, orderBy: [{ trendScore: 'desc' }, { createdAt: 'desc' }], take: maxArticles }) : [];
