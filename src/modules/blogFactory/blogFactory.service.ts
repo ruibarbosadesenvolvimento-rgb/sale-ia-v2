@@ -119,11 +119,12 @@ export function parseGeneratedArticle(raw: string): {title?: string; excerpt?: s
 
 export class BlogFactoryService {
   async getStatus() {
-    const [topics, drafts, approved, sent] = await Promise.all([
+    const [topics, drafts, approved, sent, published] = await Promise.all([
       prisma.blogFactoryTopic.count(),
       prisma.blogFactoryArticle.count({ where: { status: 'DRAFT' } }),
       prisma.blogFactoryArticle.count({ where: { status: 'APPROVED' } }),
-      prisma.blogFactoryArticle.count({ where: { status: 'SENT_TO_WORDPRESS_DRAFT' } })
+      prisma.blogFactoryArticle.count({ where: { status: 'SENT_TO_WORDPRESS_DRAFT' } }),
+      prisma.blogFactoryArticle.count({ where: { status: 'PUBLISHED' } })
     ]);
     const availableProviders = aiProviderManager.getAvailableProviders().filter(provider => provider.available);
     const feeds = configuredFeeds();
@@ -135,7 +136,7 @@ export class BlogFactoryService {
       aiProviders: availableProviders.map(({ name, model }) => ({ name, model })),
       wordpressConfigured: Boolean(process.env.BLOG_FACTORY_WORDPRESS_URL && process.env.BLOG_FACTORY_WORDPRESS_USERNAME && process.env.BLOG_FACTORY_WORDPRESS_APP_PASSWORD),
       feedsConfigured: feeds.length,
-      counts: { topics, drafts, approved, sentToWordPressDraft: sent }
+      counts: { topics, drafts, approved, sentToWordPressDraft: sent, published }
     };
   }
 
