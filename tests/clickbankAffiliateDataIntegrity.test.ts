@@ -30,7 +30,7 @@ describe('ClickBank affiliate product integrity', () => {
 
     expect(products).toHaveLength(1);
     expect(products[0].preco).toBe(120);
-    expect(products[0].linkAfiliado).toBe('https://rui-affiliate.vendor-one.hop.clickbank.net');
+    expect(products[0].linkAfiliado).toBe('https://rui-affiliate.vendor-one.hop.clickbank.net/');
     expect(products[0].linkAfiliado).not.toContain('affiliate-api-secret');
   });
 
