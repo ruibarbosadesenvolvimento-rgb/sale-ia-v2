@@ -136,7 +136,9 @@ export class HunterProspectorService {
         .replace(/[^a-z0-9]/g, '');
       const normalizePhone = (value: unknown) => String(value || '').replace(/\D/g, '');
       const normalizeDomain = (value: unknown) => {
-        try { return new URL(/^https?:\/\//i.test(String(value)) ? String(value) : 'https://' + String(value)).hostname.toLowerCase().replace(/^www\./, ''); }
+        const raw = typeof value === 'string' ? value.trim() : '';
+        if (!raw) return '';
+        try { return new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw).hostname.toLowerCase().replace(/^www\./, ''); }
         catch { return ''; }
       };
       const incomingPhone = normalizePhone(phone);
@@ -145,8 +147,8 @@ export class HunterProspectorService {
       const existing = candidates.find((candidate: any) => {
         const candidatePhone = normalizePhone(candidate.phone);
         const candidateDomain = normalizeDomain(candidate.website);
-        if (incomingPhone && candidatePhone) return incomingPhone === candidatePhone;
-        if (incomingDomain && candidateDomain) return incomingDomain === candidateDomain;
+        if (incomingPhone && candidatePhone && incomingPhone === candidatePhone) return true;
+        if (incomingDomain && candidateDomain && incomingDomain === candidateDomain) return true;
         return Boolean(incomingAddress) &&
           normalizeText(candidate.name) === normalizeText(name) &&
           normalizeText(candidate.address) === incomingAddress;
