@@ -47,7 +47,7 @@ describe('Content Factory controller', () => {
     await contentFactoryController.generateLatest({} as any, res);
     expect(generateContentForAllActiveProducts).toHaveBeenCalledTimes(1);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-      sucesso: true, total: 2, falhas: 1,
+      sucesso: false, parcial: true, total: 2, falhas: 1,
     }));
   });
 
