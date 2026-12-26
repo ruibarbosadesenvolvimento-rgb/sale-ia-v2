@@ -6,6 +6,14 @@ function ok(res:Response,data:any){ return res.json({success:true,data}); }
 function fail(res:Response,e:any){ return res.status(500).json({success:false,error:e?.message||'HUNTER_ERROR'}); }
 
 export const hunterController = {
+  async businesses(req:Request,res:Response){
+    try {
+      return ok(res, await hunterProspectorService.listBusinesses({
+        segment: req.query.segment, city: req.query.city, state: req.query.state,
+        search: req.query.search, page: req.query.page, limit: req.query.limit,
+      }));
+    } catch (e) { return fail(res, e); }
+  },
   async prospect(req:Request,res:Response){
     try {
       return ok(res, await hunterProspectorService.search(req.body || {}));
