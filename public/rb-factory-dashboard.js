@@ -120,6 +120,153 @@
     if (modal) modal.classList.remove('open');
   }
 
+  function startHunterProspector() {
+    const modal = $('hunterProspectorModal');
+    if (!modal) return;
+    modal.classList.add('open');
+    const output = $('hpResult');
+    if (output) {
+      output.className = 'prospect-result';
+      output.textContent = '';
+    }
+    toggleHunterSegment();
+  }
+
+  function closeHunterProspector() {
+    const modal = $('hunterProspectorModal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function toggleHunterSegment() {
+    const mode = $('hpMode')?.value || 'WEBSITE_CLIENTS';
+    const field = $('hpSegmentField');
+    const input = $('hpSegment');
+    const label = field?.querySelector('label');
+    if (!field || !input || !label) return;
+    const required = mode === 'SEGMENT_REGION';
+    input.required = required;
+    label.textContent = required ? 'Segmento obrigatório' : 'Segmento (opcional no modo clientes para sites)';
+    input.placeholder = required
+      ? 'Ex.: clínicas, cosméticos, contabilidades'
+      : 'Opcional: limitar a busca a um segmento';
+  }
+
+  async function runHunterProspector(event) {
+    if (event) event.preventDefault();
+    const button = $('hpSubmit');
+    const output = $('hpResult');
+    if (!button || !output) return;
+
+    const mode = $('hpMode')?.value || 'WEBSITE_CLIENTS';
+    const segment = $('hpSegment')?.value.trim() || '';
+    if (mode === 'SEGMENT_REGION' && !segment) {
+      output.className = 'prospect-result show err';
+      output.textContent = 'Informe o segmento que deseja pesquisar.';
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Pesquisando empresas…';
+    output.className = 'prospect-result show';
+    output.textContent = 'Consultando provedores configurados, removendo duplicidades e qualificando oportunidades…';
+
+    try {
+      const payload = {
+        mode,
+        city: $('hpCity')?.value.trim() || '',
+        state: $('hpState')?.value.trim().toUpperCase() || '',
+        region: $('hpRegion')?.value.trim() || '',
+        country: $('hpCountry')?.value.trim().toUpperCase() || 'BR',
+        segment,
+        maxResults: Number($('hpMax')?.value || 25),
+      };
+      const response = await apiFetch(API + '/hunter/prospect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
+      const result = data.data || {};
+      const failures = Number(result.failedNichesCount || 0);
+      output.className = failures ? 'prospect-result show' : 'prospect-result show ok';
+      const summary = mode === 'WEBSITE_CLIENTS'
+        ? 'Oportunidades qualificadas para sites: ' + escapeHtml(result.totalQualified ?? 0) + '<br>' +
+          'Novos prospects: ' + escapeHtml(result.totalCreated ?? 0) +
+          ' · Atualizados: ' + escapeHtml(result.totalUpdated ?? 0) +
+          ' · Duplicados: ' + escapeHtml(result.totalDuplicates ?? 0) + '<br>' +
+          'Auditorias realizadas: ' + escapeHtml(result.totalAudited ?? 0)
+        : 'Novos leads: ' + escapeHtml(result.totalCreated ?? 0) +
+          ' · Atualizados: ' + escapeHtml(result.totalUpdated ?? 0) +
+          ' · Duplicados: ' + escapeHtml(result.totalDuplicates ?? 0);
+      const leadRows = mode === 'SEGMENT_REGION' && Array.isArray(result.businesses)
+        ? result.businesses.slice(0, 10).map(item =>
+          '<li>' + escapeHtml(item.name || 'Empresa') + ' — ' +
+          escapeHtml(item.city || '') + (item.phone ? ' · ' + escapeHtml(item.phone) : '') + '</li>'
+        ).join('')
+        : '';
+      output.innerHTML = '<b>Pesquisa concluída.</b><br>' +
+        'Empresas encontradas: ' + escapeHtml(result.totalFound ?? 0) + '<br>' +
+        summary +
+        (leadRows ? '<br><br><b>Leads encontrados:</b><ul>' + leadRows + '</ul>' : '') +
+        (failures ? '<br><b>Atenção:</b> ' + escapeHtml(failures) + ' nichos tiveram falha parcial.' : '') +
+        '<br><br>Os registros foram salvos no banco do SALE-IA.';
+      toast('Hunter Prospector concluiu a pesquisa');
+      await refreshAll();
+    } catch (error) {
+      output.className = 'prospect-result show err';
+      const code = error?.message || 'HUNTER_PROSPECTING_ERROR';
+      output.textContent = code === 'PROSPECTING_NOT_CONFIGURED'
+        ? 'Nenhum provedor de prospecção está configurado. Configure OPEN_PLACES_API_KEY + OPEN_PLACES_ENABLED=true ou GOOGLE_PLACES_API_KEY + GOOGLE_PLACES_ENABLED=true no servidor.'
+        : 'Não foi possível concluir: ' + code;
+      toast('Falha no Hunter Prospector');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Iniciar prospecção';
+    }
+  }
+
+  async function loadHunterLeads() {
+    const button = $('hpLoadLeads');
+    const output = $('hpSavedLeads');
+    if (!button || !output) return;
+    button.disabled = true;
+    output.textContent = 'Carregando leads salvos…';
+    try {
+      const params = new URLSearchParams();
+      const segment = $('hpSegment')?.value.trim() || '';
+      const city = $('hpCity')?.value.trim() || '';
+      const state = $('hpState')?.value.trim().toUpperCase() || '';
+      if (segment) params.set('segment', segment);
+      if (city) params.set('city', city);
+      if (state) params.set('state', state);
+      params.set('page', '1');
+      params.set('limit', '50');
+
+      const response = await apiFetch(API + '/hunter/businesses?' + params.toString(), { method: 'GET' });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
+      const result = data.data || {};
+      const items = Array.isArray(result.businesses) ? result.businesses : [];
+      if (!items.length) {
+        output.innerHTML = '<div class="empty">Nenhum lead genérico encontrado com esses filtros.</div>';
+        return;
+      }
+      output.innerHTML = '<div style="font-size:11px;margin-bottom:8px;color:#68707d">' +
+        escapeHtml(result.total) + ' leads encontrados · exibindo até ' + escapeHtml(items.length) + '</div>' +
+        '<table style="width:100%;font-size:11px;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px">Empresa</th><th style="text-align:left;padding:6px">Segmento</th><th style="text-align:left;padding:6px">Local</th><th style="text-align:left;padding:6px">Contato</th></tr></thead><tbody>' +
+        items.map(item => '<tr><td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml(item.name || '') + '</td>' +
+          '<td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml(item.segment || item.category || '') + '</td>' +
+          '<td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml([item.city, item.state].filter(Boolean).join('/')) + '</td>' +
+          '<td style="padding:6px;border-top:1px solid #e5e7eb">' + escapeHtml(item.phone || item.email || '—') + '</td></tr>').join('') +
+        '</tbody></table>';
+    } catch (error) {
+      output.textContent = 'Não foi possível carregar os leads: ' + (error?.message || 'HUNTER_LEADS_LIST_FAILED');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function runProspecting(event) {
     if (event) event.preventDefault();
     const button = $('prospectSubmit');
@@ -457,6 +604,8 @@
 
   bind('btnAdminKey', setAdminKey);
   bind('btnProspect', startProspecting);
+  bind('btnHunterProspector', startHunterProspector);
+  bind('hpLoadLeads', loadHunterLeads);
   bind('btnRefresh', refreshAll);
   bind('sellerToggle', toggleSeller);
   bind('sellerCommandToggle', toggleSeller);
@@ -467,6 +616,11 @@
 
   window.setAdminKey = setAdminKey;
   window.startProspecting = startProspecting;
+  window.startHunterProspector = startHunterProspector;
+  window.closeHunterProspector = closeHunterProspector;
+  window.toggleHunterSegment = toggleHunterSegment;
+  window.runHunterProspector = runHunterProspector;
+  window.loadHunterLeads = loadHunterLeads;
   window.closeProspecting = closeProspecting;
   window.runProspecting = runProspecting;
   window.openProspects = openProspects;
@@ -484,91 +638,3 @@
     refreshAll();
   }
 })();
-
-// =========================================================
-// FUNÇÃO INJETADA: Carregar Biblioteca de Modelos (Sites Salvos)
-// =========================================================
-
-
-        if (models.length === 0) {
-            libraryContainer.innerHTML = '<p class="text-gray-500 text-center py-8">Nenhum modelo gerado ainda. Processe um prospect para vê-lo aqui.</p>';
-            return;
-        }
-
-        libraryContainer.innerHTML = models.map(model =>
-            <div class="bg-white rounded-lg shadow-md p-4 border border-gray-200 hover:shadow-lg transition">
-                <h3 class="font-bold text-lg text-gray-800 mb-2">\</h3>
-                <p class="text-sm text-gray-600 mb-3">\</p>
-                <div class="flex gap-2">
-                    <a href="\" target="_blank" class="flex-1 bg-blue-600 text-white text-center py-2 rounded hover:bg-blue-700 text-sm font-medium">
-                        👁️ Visualizar Site
-                    </a>
-                    <button onclick="copyToClipboard('\')" class="px-3 py-2 bg-gray-200 rounded hover:bg-gray-300 text-sm" title="Copiar Link">
-                        📋
-                    </button>
-                </div>
-            <\/div>
-        ).join('');
-
-        console.log('✅ Biblioteca carregada com \ modelos.');
-    } catch (error) {
-        console.error('❌ Erro ao carregar biblioteca:', error);
-    }
-}
-
-
-// =========================================================
-// FUNCAO CORRIGIDA: Carregar Biblioteca de Demos (do Banco)
-// =========================================================
-async function loadModelLibrary() {
-    try {
-        console.log('Carregando biblioteca de demos do banco...');
-
-        const response = await apiFetch(API + '/demos/list');
-
-        if (!response.success) {
-            console.error('Erro ao carregar demos:', response.error);
-            return;
-        }
-
-        const demos = response.demos || [];
-        const libraryContainer = document.getElementById('library-container') || document.querySelector('.library-grid');
-
-        if (!libraryContainer) {
-            console.warn('Container da biblioteca nao encontrado');
-            return;
-        }
-
-        if (demos.length === 0) {
-            libraryContainer.innerHTML = '<p class="text-gray-500 text-center py-8">Nenhuma demo gerada ainda.</p>';
-            return;
-        }
-
-        libraryContainer.innerHTML = demos.map(demo => {
-            const companyName = demo.prospect && demo.prospect.companyName ? demo.prospect.companyName : 'Empresa Sem Nome';
-            const segment = demo.prospect && demo.prospect.segment ? demo.prospect.segment : 'Segmento nao informado';
-            const city = demo.prospect && demo.prospect.city ? demo.prospect.city : 'Cidade N/A';
-            const statusClass = demo.status === 'APPROVED' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700';
-
-            return `
-                <div class="bg-white rounded-lg shadow-md p-4 border border-gray-200 hover:shadow-lg transition">
-                    <h3 class="font-bold text-lg text-gray-800 mb-2">${companyName}</h3>
-                    <p class="text-sm text-gray-600 mb-1">${segment}</p>
-                    <p class="text-xs text-gray-500 mb-3">${city} | v${demo.version}</p>
-                    <div class="flex gap-2">
-                        <a href="/api/demos/preview/${demo.id}" target="_blank" class="flex-1 bg-blue-600 text-white text-center py-2 rounded hover:bg-blue-700 text-sm font-medium">
-                            Visualizar Site
-                        </a>
-                        <span class="px-3 py-2 ${statusClass} rounded text-xs font-medium">
-                            ${demo.status}
-                        </span>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        console.log('Biblioteca carregada com ' + demos.length + ' demos.');
-    } catch (error) {
-        console.error('Erro ao carregar biblioteca:', error);
-    }
-}

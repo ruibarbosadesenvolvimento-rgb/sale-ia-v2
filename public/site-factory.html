@@ -47,7 +47,7 @@ main{min-width:0;padding:28px 34px 55px}.top{display:flex;justify-content:space-
   <div class="side-bottom"><b><span class="dot"></span>Factory operacional</b><p>Prospecção → auditoria → demo → proposta → venda → publicação.</p></div>
 </aside>
 <main>
-  <div class="top"><div class="crumb">SALE-IA / <b>RB Factory Sites</b></div><div class="actions"><button class="btn" id="btnAdminKey">🔐 Chave</button><button class="btn" id="btnProspect">⌕ Prospectar</button><button class="btn primary" id="sellerToggle">▶ Vendedor IA</button><button class="btn" id="btnRefresh">↻ Atualizar</button><a class="btn primary" href="/site-factory-studio.html">Abrir Studio</a></div></div>
+  <div class="top"><div class="crumb">SALE-IA / <b>RB Factory Sites</b></div><div class="actions"><button class="btn" id="btnAdminKey">🔐 Chave</button><button class="btn" id="btnProspect">⌕ Prospectar</button><button class="btn" id="btnHunterProspector">◎ Hunter Prospector</button><button class="btn primary" id="sellerToggle">▶ Vendedor IA</button><button class="btn" id="btnRefresh">↻ Atualizar</button><a class="btn primary" href="/site-factory-studio.html">Abrir Studio</a></div></div>
   <section class="hero"><div><h1>Transforme negócios locais em sites que vendem.</h1><p>Central operacional para encontrar prospects, auditar presença digital, gerar demos premium, acompanhar propostas e preparar a conversão em cliente.</p></div><div class="timestamp" id="updated">—</div></section>
   <section class="seller-command panel" id="sellerCommand" aria-live="polite">
     <div class="seller-command-main">
@@ -129,6 +129,25 @@ main{min-width:0;padding:28px 34px 55px}.top{display:flex;justify-content:space-
     </form>
   </div>
 </div>
+<div class="prospect-modal" id="hunterProspectorModal" role="dialog" aria-modal="true" aria-labelledby="hunterProspectorTitle">
+  <div class="prospect-dialog">
+    <h2 id="hunterProspectorTitle">Hunter Prospector</h2>
+    <p>Pesquise empresas reais para oferecer sites ou encontre empresas de um segmento específico. Os resultados passam pela deduplicação, auditoria e qualificação da RB Factory.</p>
+    <form class="prospect-form" id="hunterProspectorForm" onsubmit="runHunterProspector(event)">
+      <div class="prospect-field full"><label for="hpMode">Objetivo da prospecção</label><select id="hpMode" onchange="toggleHunterSegment()"><option value="WEBSITE_CLIENTS">Encontrar clientes que precisam de site</option><option value="SEGMENT_REGION">Encontrar empresas por segmento e região</option></select></div>
+      <div class="prospect-field"><label for="hpCity">Cidade (opcional)</label><input id="hpCity" value="Poços de Caldas"></div>
+      <div class="prospect-field"><label for="hpState">Estado</label><input id="hpState" value="MG" maxlength="2"></div>
+      <div class="prospect-field"><label for="hpRegion">Região / área de busca</label><input id="hpRegion" value="Poços de Caldas, MG"></div>
+      <div class="prospect-field"><label for="hpCountry">País</label><input id="hpCountry" value="BR" maxlength="2"></div>
+      <div class="prospect-field full" id="hpSegmentField"><label for="hpSegment">Segmento (opcional no modo clientes para sites)</label><input id="hpSegment" placeholder="Ex.: clínicas, restaurantes, contabilidades"></div>
+      <div class="prospect-field"><label for="hpMax">Máximo por pesquisa</label><select id="hpMax"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
+      <div class="prospect-field full"><div class="prospect-result" id="hpResult" aria-live="polite"></div></div>
+      <div class="prospect-actions"><button type="button" class="btn" onclick="closeHunterProspector()">Cancelar</button><button class="btn primary" id="hpSubmit">Iniciar prospecção</button></div>
+    </form>
+    <div class="actions" style="margin-top:14px"><button type="button" class="btn" id="hpLoadLeads">Ver leads genéricos salvos</button></div>
+    <div class="table-wrap" id="hpSavedLeads" style="margin-top:12px;max-height:260px;overflow:auto"></div>
+  </div>
+</div>
 <div class="toast" id="toast"></div><div class="prospect-modal" id="prospectsBrowser" role="dialog" aria-modal="true" aria-labelledby="prospectsBrowserTitle">
   <div class="prospect-dialog">
     <h2 id="prospectsBrowserTitle">Prospects RB Factory</h2>
@@ -137,6 +156,6 @@ main{min-width:0;padding:28px 34px 55px}.top{display:flex;justify-content:space-
     <div class="table-wrap" id="prospectBrowserTable"><div class="empty">Carregando…</div></div>
   </div>
 </div>
-<script src="/rb-factory-dashboard.js?v=20261106-1"></script>
+<script src="/rb-factory-dashboard.js?v=20261226-1"></script>
 </body>
 </html>
