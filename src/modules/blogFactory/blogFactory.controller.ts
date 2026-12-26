@@ -56,11 +56,17 @@ export async function research(req: Request, res: Response) {
 }
 export async function topics(req: Request, res: Response) {
   if (!authorized(req, res)) return;
-  try { return res.json({ success: true, items: await service.listTopics(typeof req.query.status === 'string' ? req.query.status : undefined) }); } catch (e) { return fail(res, e); }
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const allowed = ['DISCOVERED', 'GENERATING_ARTICLE', 'ARTICLE_CREATED'];
+  if (status && !allowed.includes(status)) return res.status(400).json({ success: false, error: 'INVALID_TOPIC_STATUS', allowed });
+  try { return res.json({ success: true, items: await service.listTopics(status) }); } catch (e) { return fail(res, e); }
 }
 export async function articles(req: Request, res: Response) {
   if (!authorized(req, res)) return;
-  try { return res.json({ success: true, items: await service.listArticles(typeof req.query.status === 'string' ? req.query.status : undefined) }); } catch (e) { return fail(res, e); }
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const allowed = ['DRAFT', 'APPROVED', 'PUBLISHING_TO_WORDPRESS', 'SENT_TO_WORDPRESS_DRAFT'];
+  if (status && !allowed.includes(status)) return res.status(400).json({ success: false, error: 'INVALID_ARTICLE_STATUS', allowed });
+  try { return res.json({ success: true, items: await service.listArticles(status) }); } catch (e) { return fail(res, e); }
 }
 export async function createDraft(req: Request, res: Response) {
   if (!authorized(req, res)) return;
