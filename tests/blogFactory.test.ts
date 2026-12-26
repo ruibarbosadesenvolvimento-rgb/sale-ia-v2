@@ -48,6 +48,18 @@ describe('Blog Factory API', () => {
     expect(response.body.success).toBe(true);
   });
 
+  it('rejects unknown topic status filters', async () => {
+    const response = await request(app).get('/api/blog-factory/topics?status=DELETED').set(auth);
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe('INVALID_TOPIC_STATUS');
+  });
+
+  it('rejects unknown article status filters', async () => {
+    const response = await request(app).get('/api/blog-factory/articles?status=PUBLISHED').set(auth);
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe('INVALID_ARTICLE_STATUS');
+  });
+
   it('requires topicId when creating a draft', async () => {
     const response = await request(app).post('/api/blog-factory/articles/draft').set(auth).send({});
     expect(response.status).toBe(400);
