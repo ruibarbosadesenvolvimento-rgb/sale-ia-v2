@@ -1,4 +1,4 @@
-jest.mock('../src/mercadoLivre/lib/prisma', () => ({
+jest.mock('../src/modules/mercadoLivre/lib/prisma', () => ({
   prisma: {
     product: { findMany: jest.fn() },
     afiliadoProduto: { findFirst: jest.fn(), create: jest.fn() },
