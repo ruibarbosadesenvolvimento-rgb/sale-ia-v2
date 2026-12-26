@@ -42,6 +42,26 @@ describe('Shopee Seller Open API read-only adapter', () => {
     expect(result).toEqual({ requestId: 'request-1', response: { shop_name: 'Loja de Teste' } });
   });
 
+  it('uses the encrypted token source instead of legacy environment tokens', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ response: { shop_name: 'Loja com token persistido' } }),
+    } as any);
+    const api = new ShopeeSellerOpenApi(async () => ({
+      shopId: 555777,
+      accessToken: 'persisted-access-token',
+    }));
+    await api.getShopInfo();
+    const [url] = fetchMock.mock.calls[0];
+    const parsed = new URL(String(url));
+    const timestamp = parsed.searchParams.get('timestamp') || '';
+    const base = '123456/api/v2/shop/get_shop_info' + timestamp + 'persisted-access-token555777';
+    const expected = createHmac('sha256', 'partner-secret-key').update(base).digest('hex');
+    expect(parsed.searchParams.get('shop_id')).toBe('555777');
+    expect(parsed.searchParams.get('access_token')).toBe('persisted-access-token');
+    expect(parsed.searchParams.get('sign')).toBe(expected);
+  });
+
   it('validates item IDs and sends only the documented read-only item lookup', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
