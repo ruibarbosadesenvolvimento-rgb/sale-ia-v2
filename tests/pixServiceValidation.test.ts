@@ -12,10 +12,10 @@ describe("PIX EMV payload validation", () => {
   it("creates a normalized EMV payload with a four-character CRC", () => {
     const payload = generatePixPayload(valid);
     expect(payload).toContain("540549.90");
-    expect(payload).toContain("59013");
+    expect(payload).toContain("5914Comercio Teste");
     expect(payload).toMatch(/6304[0-9A-F]{4}$/);
     expect(payload).toContain("Comercio Teste");
-    expect(payload).toContain("Pocos de Caldas");
+    expect(payload).toContain("6015Pocos de Caldas");
   });
 
   it("rejects missing keys and receiver identity", () => {
