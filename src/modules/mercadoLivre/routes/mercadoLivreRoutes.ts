@@ -60,7 +60,7 @@ router.post('/auth/disconnect/:accountId', mercadoLivreAdminGuard, authControlle
 router.post('/webhooks', rateLimit({ name: 'mercado-livre-webhook', windowMs: 60_000, limit: 1000 }), handleWebhook);
 
 // Callback OAuth da Shopee: protegido por state de uso único e TTL curto; precisa ser acessível pelo redirecionamento externo.
-router.get('/dropshipping/shopee-seller/oauth/callback', shopeeSellerController.callback);
+router.get('/dropshipping/shopee-seller/oauth/callback', rateLimit({ name: 'shopee-seller-oauth-callback', windowMs: 60_000, limit: 30 }), shopeeSellerController.callback);
 
 // Tudo abaixo do OAuth/webhook exige autorização administrativa do SALE-IA.
 // O accountId continua sendo resolvido no backend; o cliente nunca é considerado
@@ -76,7 +76,7 @@ router.post('/webhooks/recover', rateLimit({ name: 'mercado-livre-missed-feeds-r
 router.get('/dropshipping/rules', getDropshippingRules);
 router.get('/dropshipping/providers/status', getDropshippingProviderReadiness);
 router.get('/dropshipping/shopee-seller/status', shopeeSellerController.status);
-router.post('/dropshipping/shopee-seller/oauth/start', shopeeSellerController.start);
+router.post('/dropshipping/shopee-seller/oauth/start', rateLimit({ name: 'shopee-seller-oauth-start', windowMs: 60_000, limit: 10 }), shopeeSellerController.start);
 router.get('/dropshipping/shopee-seller/shop', shopeeSellerController.shop);
 router.post('/dropshipping/shopee-seller/items', shopeeSellerController.items);
 router.get('/dropshipping/dashboard/summary', getDropshippingDashboardSummary);
