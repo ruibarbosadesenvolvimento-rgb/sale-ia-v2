@@ -141,7 +141,8 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
           });
         }
         imagens.push(generated);
-        if (typeof generated.filePath === 'string') generatedImagePaths.push(generated.filePath);
+        const generatedFilePath = (generated as { filePath?: unknown }).filePath;
+        if (typeof generatedFilePath === 'string') generatedImagePaths.push(generatedFilePath);
       }
     }
 
