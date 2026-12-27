@@ -19,7 +19,7 @@ describe('Factory Ebook generated image filename safety', () => {
     const second = uniqueGeneratedImageName('../cover image', 'id-two');
     expect(first).not.toBe(second);
     expect(first).not.toContain('/');
-    expect(first).not.toContain('\\\\');
+    expect(first).not.toContain('\\');
     expect(first).toContain('cover-image');
   });
 
