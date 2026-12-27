@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'node:crypto';
 
-export function uniqueGeneratedImageName(value: string, id = randomUUID()): string {
+export function uniqueGeneratedImageName(value: string, id: string = randomUUID()): string {
   const clean = typeof value === 'string' ? value.trim().replace(/[^a-zA-Z0-9._-]/g, '-') : '';
   const safe = clean.replace(/\.\.\.+/g, '.').slice(0, 160) || 'ebook-image';
   const uniqueId = String(id).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
