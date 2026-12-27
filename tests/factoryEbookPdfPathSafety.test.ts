@@ -69,6 +69,30 @@ describe('Factory Ebook PDF asset path safety', () => {
     }
   });
 
+
+  it('uses distinct output files for concurrent books with the same title', async () => {
+    const service = new PDFGeneratorService();
+    const title = 'Concurrent Output ' + Date.now();
+    const [first, second]: any[] = await Promise.all([
+      service.gerarLivroColorir({ titulo: title, tema: 'Teste', numeroPaginas: 1, imagens: [] }),
+      service.gerarLivroColorir({ titulo: title, tema: 'Teste', numeroPaginas: 1, imagens: [] }),
+    ]);
+
+    try {
+      expect(first.sucesso).toBe(true);
+      expect(second.sucesso).toBe(true);
+      expect(first.pdfPath).not.toBe(second.pdfPath);
+      expect(first.metadataPath).not.toBe(second.metadataPath);
+      expect(fs.existsSync(first.pdfPath)).toBe(true);
+      expect(fs.existsSync(second.pdfPath)).toBe(true);
+    } finally {
+      for (const result of [first, second]) {
+        if (result?.pdfPath && fs.existsSync(result.pdfPath)) fs.unlinkSync(result.pdfPath);
+        if (result?.metadataPath && fs.existsSync(result.metadataPath)) fs.unlinkSync(result.metadataPath);
+      }
+    }
+  });
+
   it('allows downloads only for a generated PDF paired with its metadata', async () => {
     const service = new PDFGeneratorService();
     const result: any = await service.gerarLivroColorir({
