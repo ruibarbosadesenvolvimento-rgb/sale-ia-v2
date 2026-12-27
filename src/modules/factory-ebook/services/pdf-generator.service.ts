@@ -1,6 +1,7 @@
 import PDFDocument = require('pdfkit');
 import * as fs from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
 
 type EbookImage = string | { filePath?: string };
 
@@ -56,7 +57,7 @@ export class PDFGeneratorService {
         .replace(/[^a-z0-9]+/gi, '_')
         .replace(/^_+|_+$/g, '')
         .toLowerCase().slice(0, 100) || 'ebook';
-      const fileName = safeName + '_' + Date.now().toString(36);
+      const fileName = safeName + '_' + Date.now().toString(36) + '_' + randomUUID().replace(/-/g, '').slice(0, 12);
       const pdfPath = path.join(baseDir, fileName + '.pdf');
       const metadataPath = path.join(baseDir, fileName + '_metadata.json');
 
