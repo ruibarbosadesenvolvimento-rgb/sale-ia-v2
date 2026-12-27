@@ -83,6 +83,9 @@ export async function approveArticle(req: Request, res: Response) {
 }
 export async function publishLive(req: Request, res: Response) {
   if (!authorized(req, res)) return;
+  if (req.body?.confirmPublish !== true) {
+    return res.status(400).json({ success: false, error: 'EXPLICIT_LIVE_PUBLISH_CONFIRMATION_REQUIRED' });
+  }
   try { return res.json({ success: true, item: await service.publishArticleLive(req.params.id) }); } catch (e) { return fail(res, e); }
 }
 export async function publish(req: Request, res: Response) {
