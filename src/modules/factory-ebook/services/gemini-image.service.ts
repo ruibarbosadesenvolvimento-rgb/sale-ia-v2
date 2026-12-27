@@ -1,6 +1,14 @@
 import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'node:crypto';
+
+export function uniqueGeneratedImageName(value: string, id = randomUUID()): string {
+  const clean = typeof value === 'string' ? value.trim().replace(/[^a-zA-Z0-9._-]/g, '-') : '';
+  const safe = clean.replace(/\.\.\.+/g, '.').slice(0, 160) || 'ebook-image';
+  const uniqueId = String(id).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
+  return safe + '_' + (uniqueId || randomUUID().replace(/-/g, ''));
+}
 
 export function imageExtensionForMimeType(value: unknown): '.png' | '.jpg' | null {
   const mimeType = typeof value === 'string' ? value.toLowerCase() : '';
@@ -52,7 +60,7 @@ export class GeminiImageService {
         const baseDir = path.resolve(process.cwd(), 'output', 'factory-ebook', 'imagens');
         fs.mkdirSync(baseDir, { recursive: true });
 
-        const safeFileName = cleanFileName.replace(/\.\.+/g, '.');
+        const safeFileName = uniqueGeneratedImageName(cleanFileName);
         const filePath = path.join(baseDir, safeFileName + extension);
         const resolved = path.resolve(filePath);
         if (!resolved.startsWith(path.resolve(baseDir) + path.sep)) {
