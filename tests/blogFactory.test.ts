@@ -76,7 +76,12 @@ describe('Blog Factory API', () => {
     const denied = await request(app).post('/api/blog-factory/articles/article-1/publish-live');
     expect(denied.status).toBe(401);
 
-    const response = await request(app).post('/api/blog-factory/articles/article-1/publish-live').set(auth);
+    const missingConfirmation = await request(app).post('/api/blog-factory/articles/article-1/publish-live').set(auth);
+    expect(missingConfirmation.status).toBe(400);
+    expect(missingConfirmation.body.error).toBe('EXPLICIT_LIVE_PUBLISH_CONFIRMATION_REQUIRED');
+
+    const response = await request(app).post('/api/blog-factory/articles/article-1/publish-live')
+      .set(auth).send({ confirmPublish: true });
     expect(response.status).toBe(200);
     expect(response.body.item.status).toBe('PUBLISHED');
   });
