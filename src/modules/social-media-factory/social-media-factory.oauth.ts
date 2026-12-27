@@ -74,7 +74,9 @@ export function decryptSocialSecret(value: string): string {
 async function fetchJson(url: string, init?: RequestInit): Promise<any> {
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal: init?.signal || AbortSignal.timeout(15_000) });
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const signal = init?.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+    response = await fetch(url, { ...init, signal });
   } catch (error) {
     const reason = error instanceof Error && error.name === 'TimeoutError' ? 'request timed out' : 'request failed';
     throw new Error(`OAuth provider ${reason}.`);
