@@ -8,6 +8,7 @@ import { PDFGeneratorService } from './services/pdf-generator.service';
 import { GeminiImageService } from './services/gemini-image.service';
 import { AmazonUploadAssistant } from './services/amazon-upload.service';
 import { SocialPublisherService } from './services/social-publisher.service';
+import { cleanupGeneratedEbookImages } from './services/generated-image-cleanup.service';
 
 const prisma = new PrismaClient();
 const amazonExpert = new AmazonExpertService();
@@ -100,6 +101,7 @@ export const gerarLivroPDF = async (req: Request, res: Response) => {
 };
 
 export const gerarLivroCompleto = async (req: Request, res: Response) => {
+  const generatedImagePaths: string[] = [];
   try {
     const config = req.body;
     if (!config || typeof config !== 'object' || Array.isArray(config)) {
@@ -129,6 +131,7 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
           `livro-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 8)}`
         );
         if (!generated.sucesso) {
+          cleanupGeneratedEbookImages(generatedImagePaths);
           return res.status(503).json({
             sucesso: false,
             etapa: 'imagem',
@@ -138,6 +141,7 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
           });
         }
         imagens.push(generated);
+        if (typeof generated.filePath === 'string') generatedImagePaths.push(generated.filePath);
       }
     }
 
@@ -150,8 +154,10 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
       imagens
     });
     const sucesso = Boolean((resultado as any)?.sucesso);
+    if (!sucesso) cleanupGeneratedEbookImages(generatedImagePaths);
     return res.status(sucesso ? 200 : 422).json({ sucesso, etapa: 'pdf', dados: publicPdfPayload(resultado), imagensGeradas: imagens.length });
   } catch (error: unknown) {
+    cleanupGeneratedEbookImages(generatedImagePaths);
     console.error('[Factory Ebook] Complete book error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_COMPLETE_FAILED' });
   }
