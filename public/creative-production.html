@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creative Production | SALE-IA-V2</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,Segoe UI,Arial,sans-serif;background:#10141d;color:#edf2f7}
+*{box-sizing:border-box}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}
+header{margin-bottom:24px}h1{margin:0 0 8px;font-size:28px}p{color:#aab7c8;line-height:1.5}
+.panel{background:#192231;border:1px solid #304158;border-radius:14px;padding:20px;margin:16px 0}
+label{display:block;font-size:13px;color:#c6d1df;margin:12px 0 6px}
+input,select,textarea,button{font:inherit;width:100%;padding:11px;border-radius:8px;border:1px solid #40516a;background:#101a28;color:#f4f7fb}
+textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a7;border:0;font-weight:650;margin-top:14px}button.secondary{background:#34445a;width:auto;padding:8px 12px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.muted{font-size:12px;color:#9aa9bb}.status{padding:10px;border-radius:8px;background:#111b29;white-space:pre-wrap;overflow-wrap:anywhere}
+.batch{border-top:1px solid #304158;padding:14px 0}.asset{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #26374b}
+@media(max-width:700px){body{padding:16px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>Fábrica Criativa — Muse + SALE-IA-V2</h1>
+<p>O Muse cria os materiais. Esta área recebe os arquivos, calcula integridade e os mantém em revisão. Nenhum arquivo é publicado automaticamente.</p>
+</header>
+<section class="panel">
+<h2>Autenticação administrativa</h2>
+<label for="adminKey">Chave administrativa do SALE-IA-V2</label>
+<input id="adminKey" type="password" autocomplete="off" placeholder="Informe a chave para esta sessão">
+<p class="muted">A chave permanece somente na memória desta página e não é salva no navegador.</p>
+<button class="secondary" id="refresh">Verificar conexão e carregar lotes</button>
+</section>
+<section class="panel">
+<h2>Importar produção do Muse</h2>
+<form id="intake">
+<div class="grid">
+<div><label for="title">Nome do projeto *</label><input id="title" name="title" maxlength="180" required placeholder="Ex.: Livro de colorir — animais da floresta"></div>
+<div><label for="productType">Tipo de produto *</label><select id="productType" name="productType"><option value="VIDEO">Vídeo</option><option value="IMAGE_SET">Conjunto de imagens</option><option value="EBOOK">eBook</option><option value="COLORING_BOOK">Livro de colorir</option><option value="PLANNER">Planner</option><option value="BOOK">Livro</option><option value="OTHER">Outro</option></select></div>
+</div>
+<label for="description">Descrição</label><textarea id="description" name="description" maxlength="2000" placeholder="Resumo, coleção, formato, público e observações"></textarea>
+<label for="files">Arquivos exportados pelo Muse *</label><input id="files" name="files" type="file" multiple required accept=".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.pdf,.epub,.docx,.xlsx,.md,.txt,.zip,.mp3,.wav">
+<p class="muted">Até 30 arquivos; 100 MiB por arquivo e 250 MiB por lote. ZIP não é extraído.</p>
+<button type="submit">Enviar para revisão</button>
+</form>
+<div id="message" class="status" role="status" aria-live="polite">Aguardando arquivos.</div>
+</section>
+<section class="panel">
+<h2>Produções recebidas</h2>
+<div id="batches" class="status">Informe a chave e carregue os lotes.</div>
+</section>
+<script>
+(() => {
+ const keyEl=document.getElementById('adminKey');
+ const message=document.getElementById('message');
+ const batchesEl=document.getElementById('batches');
+ const auth=()=>({'x-sale-ia-admin-key':keyEl.value.trim()});
+ const say=(value)=>{message.textContent=typeof value==='string'?value:JSON.stringify(value,null,2)};
+ async function load(){
+  if(!keyEl.value.trim()){batchesEl.textContent='Informe a chave administrativa.';return}
+  try{
+   const [statusResponse,batchResponse]=await Promise.all([
+    fetch('/api/creative-production/status',{headers:auth()}),
+    fetch('/api/creative-production/batches',{headers:auth()})
+   ]);
+   if(!statusResponse.ok||!batchResponse.ok)throw new Error('Falha de autenticação ou conexão ('+statusResponse.status+'/'+batchResponse.status+').');
+   const status=await statusResponse.json();const data=await batchResponse.json();
+   batchesEl.textContent='';
+   if(!data.batches.length){batchesEl.textContent='Nenhuma produção recebida ainda.';return}
+   for(const batch of data.batches){
+    const card=document.createElement('div');card.className='batch';
+    const heading=document.createElement('strong');heading.textContent=batch.title+' — '+batch.productType;
+    const meta=document.createElement('p');meta.className='muted';meta.textContent=batch.status+' · '+batch.publicationStatus+' · '+new Date(batch.createdAt).toLocaleString('pt-BR');
+    card.append(heading,meta);
+    for(const asset of batch.assets){
+     const row=document.createElement('div');row.className='asset';
+     const name=document.createElement('span');name.textContent=asset.originalName+' ('+Math.ceil(asset.size/1024)+' KB)';
+     const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='Baixar';
+     btn.addEventListener('click',async()=>{
+      const response=await fetch('/api/creative-production/batches/'+encodeURIComponent(batch.id)+'/assets/'+encodeURIComponent(asset.id)+'/download',{headers:auth()});
+      if(!response.ok){say('Não foi possível baixar o arquivo.');return}
+      const blob=await response.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=asset.originalName;link.click();URL.revokeObjectURL(url);
+     });
+     row.append(name,btn);card.append(row);
+    }
+    batchesEl.append(card);
+   }
+   say('Conectado. '+data.batches.length+' lote(s) recebido(s). '+(status.publicationEnabled?'':'Publicação permanece desativada.'));
+  }catch(error){batchesEl.textContent=error.message;say(error.message)}
+ }
+ document.getElementById('refresh').addEventListener('click',load);
+ document.getElementById('intake').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!keyEl.value.trim()){say('Informe a chave administrativa.');return}
+  const files=document.getElementById('files').files;
+  if(!files.length){say('Selecione pelo menos um arquivo.');return}
+  const form=new FormData();form.append('title',document.getElementById('title').value);form.append('productType',document.getElementById('productType').value);form.append('description',document.getElementById('description').value);form.append('source','MUSE');
+  for(const file of files)form.append('files',file,file.name);
+  say('Enviando arquivos para revisão...');
+  try{
+   const response=await fetch('/api/creative-production/intake',{method:'POST',headers:auth(),body:form});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Falha ao importar arquivos.');
+   say('Importação concluída. Status: '+data.batch.status+'; publicação: '+data.publicationStatus+'.');
+   document.getElementById('intake').reset();await load();
+  }catch(error){say(error.message)}
+ });
+})();
+</script>
+</body>
+</html>
