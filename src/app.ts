@@ -44,6 +44,7 @@ import { handleAffiliateWebhook } from './modules/afiliados-ia/controllers/webho
 import contentGeneratorRoutes from './modules/afiliados-ia/routes/contentGenerator.routes';
 import blogFactoryRoutes from './modules/blogFactory/blogFactory.routes';
 import socialMediaFactoryRoutes from './modules/social-media-factory/social-media-factory.routes';
+import creativeProductionRoutes from './modules/creative-production/creative-production.routes';
 import { socialOAuthCallbackRouter } from './modules/social-media-factory/social-media-factory.oauth';
 
 const app = express();
@@ -149,6 +150,7 @@ app.use('/api/afiliados/conteudo', contentGeneratorRoutes);
 app.use('/api/blog-factory', blogFactoryRoutes);
 app.use('/api/social-media-factory/oauth', socialOAuthCallbackRouter);
 app.use('/api/social-media-factory', socialMediaFactoryRoutes);
+app.use('/api/creative-production', creativeProductionRoutes);
 
 // ==========================================
 // MIDDLEWARE DE ERRO (DEVE SER O ÃƒÆ’Ã…Â¡LTIMO)
