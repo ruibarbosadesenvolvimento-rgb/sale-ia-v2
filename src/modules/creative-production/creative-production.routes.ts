@@ -7,7 +7,16 @@ import { adminAuthorization, rateLimit } from '../../middlewares/security';
 import { creativeStorageRoot, listCreativeBatches, resolveCreativeAsset, storeCreativeBatch, validateCreativeProductType, CreativeProductType } from './creative-production.service';
 
 const router = Router();
-const incomingDir = path.join(creativeStorageRoot(), '.incoming');
+const incomingRoot = path.join(creativeStorageRoot(), '.incoming');
+
+function prepareUploadDirectory(req: Request, _res: Response, next: (error?: Error) => void) {
+  try {
+    const directory = path.join(incomingRoot, randomUUID());
+    fs.mkdirSync(directory, { recursive: true });
+    (req as Request & { creativeUploadDir?: string }).creativeUploadDir = directory;
+    next();
+  } catch (error) { next(error as Error); }
+}
 
 const allowedMimeByExtension: Record<string, string[]> = {
   '.png': ['image/png'], '.jpg': ['image/jpeg'], '.jpeg': ['image/jpeg'], '.webp': ['image/webp'],
@@ -22,7 +31,7 @@ const allowedMimeByExtension: Record<string, string[]> = {
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, callback) => { try { fs.mkdirSync(incomingDir, { recursive: true }); callback(null, incomingDir); } catch (error) { callback(error as Error, incomingDir); } },
+    destination: (req, _file, callback) => callback(null, (req as Request & { creativeUploadDir?: string }).creativeUploadDir || incomingRoot),
     filename: (_req, file, callback) => callback(null, randomUUID() + path.extname(file.originalname).toLowerCase()),
   }),
   fileFilter: (_req, file, callback) => {
@@ -51,7 +60,7 @@ router.get('/status', (_req: Request, res: Response) => res.json({
 
 router.get('/batches', (_req: Request, res: Response) => res.json({ batches: listCreativeBatches() }));
 
-router.post('/intake', upload.array('files', 10), async (req: Request, res: Response) => {
+router.post('/intake', prepareUploadDirectory, upload.array('files', 10), async (req: Request, res: Response) => {
   const files = (req.files || []) as Express.Multer.File[];
   try {
     if (!files.length) return res.status(400).json({ success: false, error: 'CREATIVE_FILES_REQUIRED' });
@@ -73,9 +82,8 @@ router.post('/intake', upload.array('files', 10), async (req: Request, res: Resp
   } catch (error) {
     return res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'CREATIVE_INTAKE_FAILED' });
   } finally {
-    for (const file of files) {
-      try { if (fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch { /* best-effort temporary cleanup */ }
-    }
+    const directory = (req as Request & { creativeUploadDir?: string }).creativeUploadDir;
+    if (directory) { try { fs.rmSync(directory, { recursive: true, force: true }); } catch { /* best-effort temporary cleanup */ } }
   }
 });
 
@@ -85,7 +93,9 @@ router.get('/batches/:batchId/assets/:assetId/download', (req: Request, res: Res
   res.download(resolved.filePath, resolved.asset.originalName);
 });
 
-router.use((error: any, _req: Request, res: Response, _next: any) => {
+router.use((error: any, req: Request, res: Response, _next: any) => {
+  const directory = (req as Request & { creativeUploadDir?: string }).creativeUploadDir;
+  if (directory) { try { fs.rmSync(directory, { recursive: true, force: true }); } catch { /* best-effort temporary cleanup */ } }
   if (error instanceof multer.MulterError) {
     const status = error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT' ? 413 : 400;
     return res.status(status).json({ success: false, error: 'CREATIVE_UPLOAD_REJECTED', code: error.code });
