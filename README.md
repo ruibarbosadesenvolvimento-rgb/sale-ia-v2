@@ -174,15 +174,6 @@ Depois reinicie o servidor. No laboratório, crie consultas em **Agendar pesquis
 A pesquisa automática atual cobre o catálogo do Mercado Livre. A integração de fornecedores externos e Shopee ainda exige adapters específicos; o sistema não compra nem publica anúncios automaticamente. Campos de vendas ausentes permanecem desconhecidos e scores não garantem demanda ou lucro.
 
 
-## Fábrica Criativa — Muse + SALE-IA-V2
-
-- Painel de intake e catálogo: `/creative-production`.
-- Recebe vídeos, conjuntos de imagens, eBooks, livros de colorir, planners, livros e outros arquivos exportados pelo Muse.
-- Os lotes começam em revisão; aprovação/rejeição é registrada no catálogo, sem publicar.
-- A integração atual é transferência autenticada de arquivos, não uma API direta do Muse.
-- Consulte o [playbook de produção criativa](docs/MUSE_CREATIVE_PRODUCTION_PLAYBOOK.md) e o [checklist de deploy e armazenamento persistente](docs/CREATIVE_PRODUCTION_DEPLOYMENT.md).
-- Configure `CREATIVE_PRODUCTION_DIR` em volume persistente e faça backup antes de produção.
-
 ## RB-Factory-Social-Media
 
 Painel em `/social-media-factory` para seis canais: Instagram, Facebook, TikTok, YouTube, Google Business Profile e Pinterest. Inclui projetos multiempresa, OAuth, tokens criptografados, calendário, rascunhos, logs e publicação por adaptadores oficiais.
