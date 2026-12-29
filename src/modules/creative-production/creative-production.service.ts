@@ -47,11 +47,6 @@ export function creativeStorageRoot(): string {
   return path.resolve(process.env.CREATIVE_PRODUCTION_DIR || path.join(process.cwd(), 'storage', 'creative-production'));
 }
 
-function safeName(value: string): string {
-  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'projeto';
-}
-
 function sha256File(filePath: string): string {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
