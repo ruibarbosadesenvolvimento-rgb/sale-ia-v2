@@ -56,6 +56,36 @@ function within(parent: string, candidate: string): boolean {
   return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
+
+export function validateCreativeFileSignature(filePath: string, originalName: string): boolean {
+  const extension = path.extname(originalName).toLowerCase();
+  const fd = fs.openSync(filePath, 'r');
+  const header = Buffer.alloc(16);
+  let bytesRead = 0;
+  try { bytesRead = fs.readSync(fd, header, 0, header.length, 0); }
+  finally { fs.closeSync(fd); }
+  const starts = (...bytes: number[]) => bytesRead >= bytes.length && bytes.every((value, index) => header[index] === value);
+  switch (extension) {
+    case '.png': return starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case '.jpg':
+    case '.jpeg': return starts(0xff, 0xd8, 0xff);
+    case '.webp': return starts(0x52, 0x49, 0x46, 0x46) && header.toString('ascii', 8, 12) === 'WEBP';
+    case '.pdf': return header.toString('ascii', 0, 5) === '%PDF-';
+    case '.zip':
+    case '.docx':
+    case '.xlsx':
+    case '.epub': return starts(0x50, 0x4b, 0x03, 0x04) || starts(0x50, 0x4b, 0x05, 0x06) || starts(0x50, 0x4b, 0x07, 0x08);
+    case '.mp4':
+    case '.mov': return bytesRead >= 12 && header.toString('ascii', 4, 8) === 'ftyp';
+    case '.webm': return starts(0x1a, 0x45, 0xdf, 0xa3);
+    case '.wav': return starts(0x52, 0x49, 0x46, 0x46) && header.toString('ascii', 8, 12) === 'WAVE';
+    case '.mp3': return starts(0x49, 0x44, 0x33) || (bytesRead >= 2 && header[0] === 0xff && (header[1] & 0xe0) === 0xe0);
+    case '.md':
+    case '.txt': return true;
+    default: return false;
+  }
+}
+
 export function validateCreativeProductType(value: unknown): value is CreativeProductType {
   return typeof value === 'string' && TYPES.has(value as CreativeProductType);
 }

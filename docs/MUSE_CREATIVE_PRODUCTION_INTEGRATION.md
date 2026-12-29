@@ -36,7 +36,7 @@ Allowed formats: PNG, JPG/JPEG, WEBP, MP4, MOV, WEBM, PDF, EPUB, DOCX, XLSX, Mar
 - `POST /api/creative-production/intake`
 - `GET /api/creative-production/batches/:batchId/assets/:assetId/download`
 
-All endpoints require administrator authorization. Intake is rate-limited. Uploaded files are stored outside the public static directory and are never extracted from ZIP archives.
+All endpoints require administrator authorization. Intake is rate-limited and validates file signatures for supported binary formats in addition to extension and MIME type. Uploaded files are stored outside the public static directory and are never extracted from ZIP archives.
 
 ## Important limitations
 

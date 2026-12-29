@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { adminAuthorization, rateLimit } from '../../middlewares/security';
-import { creativeStorageRoot, listCreativeBatches, resolveCreativeAsset, storeCreativeBatch, validateCreativeProductType, CreativeProductType } from './creative-production.service';
+import { creativeStorageRoot, listCreativeBatches, resolveCreativeAsset, storeCreativeBatch, validateCreativeFileSignature, validateCreativeProductType, CreativeProductType } from './creative-production.service';
 
 const router = Router();
 const incomingRoot = path.join(creativeStorageRoot(), '.incoming');
@@ -68,6 +68,9 @@ router.post('/intake', prepareUploadDirectory, upload.array('files', 10), async 
     const productType = String(req.body?.productType || '').trim().toUpperCase() as CreativeProductType;
     if (!title) return res.status(400).json({ success: false, error: 'CREATIVE_TITLE_REQUIRED' });
     if (!validateCreativeProductType(productType)) return res.status(400).json({ success: false, error: 'CREATIVE_PRODUCT_TYPE_INVALID' });
+    if (files.some(file => !validateCreativeFileSignature(file.path, file.originalname))) {
+      return res.status(415).json({ success: false, error: 'CREATIVE_FILE_SIGNATURE_INVALID' });
+    }
     const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
     if (totalBytes > 250 * 1024 * 1024) return res.status(413).json({ success: false, error: 'CREATIVE_BATCH_TOO_LARGE' });
 
