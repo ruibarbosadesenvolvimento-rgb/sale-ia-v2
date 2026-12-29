@@ -50,7 +50,9 @@ No tool calling, o modelo apenas solicita a chamada. O SALE-IA-V2 deve validar a
 - Todos os lotes começam em `REVIEW_REQUIRED`; mesmo aprovados continuam com `publicationStatus=NOT_PUBLISHED`.
 - Playbook de briefing e checklist editorial em `docs/MUSE-CREATIVE-PRODUCTION.md` (verificar caminho na revisão integrada).
 
-A integração atual é handoff seguro de arquivos. Não existe, por enquanto, API pública oficial confirmada para comandar o app pessoal Muse remotamente, nem vínculo automático entre o login do Muse no Windows e o SALE-IA-V2.
+O SALE-IA-V2 agora também possui um provedor de texto opcional Meta Muse Model API no gerenciador central de IA. Ele usa `META_MODEL_API_KEY`, `META_MODEL_API_BASE_URL` e `META_MODEL_MODEL`, com padrão `muse-spark-1.3`; o provedor fica indisponível até a chave própria ser configurada e pode operar como principal ou fallback conforme `AI_PROVIDER_ORDER`. Isso integra geração textual pelo Model API, mas não habilita por si só geração de imagem/vídeo, navegador ou formulários.
+
+A integração do app pessoal continua sendo handoff seguro de arquivos. Não existe vínculo automático entre o login do Muse no Windows e o SALE-IA-V2.
 
 ## 5. Fluxos a absorver
 
