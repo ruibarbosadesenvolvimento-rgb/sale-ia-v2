@@ -195,6 +195,7 @@ export function reviewCreativeBatch(
       status: decision,
       publicationStatus: 'NOT_PUBLISHED',
       review: { decision, reviewer, reason, reviewedAt: new Date().toISOString() },
+      assets: manifest.assets.map(asset => ({ ...asset, status: decision })),
     };
     const temporaryPath = path.join(batchDir, '.manifest-' + crypto.randomUUID() + '.tmp');
     try {
