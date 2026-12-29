@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { storeCreativeBatch, listCreativeBatches, resolveCreativeAsset, validateCreativeFileSignature } from '../src/modules/creative-production/creative-production.service';
+import { storeCreativeBatch, listCreativeBatches, listCreativeCatalog, reviewCreativeBatch, resolveCreativeAsset, validateCreativeFileSignature } from '../src/modules/creative-production/creative-production.service';
 
 describe('Muse creative production intake', () => {
   let root: string;
@@ -52,4 +52,43 @@ describe('Muse creative production intake', () => {
       files: [{ path: source, originalname: 'livro.pdf', mimetype: 'application/pdf', size: 10 }],
     }, path.join(root, 'store'))).rejects.toThrow('CREATIVE_PRODUCT_TYPE_INVALID');
   });
+  it('supports searchable catalog and one-time audited approval without publication', async () => {
+    const store = path.join(root, 'store');
+    const manifest = await storeCreativeBatch({
+      title: 'Planner comercial 2027',
+      productType: 'PLANNER',
+      description: 'Planejamento de vendas',
+      files: [{ path: source, originalname: 'planner.pdf', mimetype: 'application/pdf', size: fs.statSync(source).size }],
+    }, store);
+
+    expect(listCreativeCatalog({ status: 'REVIEW_REQUIRED', query: 'vendas' }, store)).toHaveLength(1);
+    const approved = reviewCreativeBatch(manifest.id, {
+      decision: 'APPROVED', reviewer: 'Equipe Editorial', reason: 'Conteúdo e arquivos revisados.',
+    }, store);
+    expect(approved?.status).toBe('APPROVED');
+    expect(approved?.publicationStatus).toBe('NOT_PUBLISHED');
+    expect(approved?.review?.reviewer).toBe('Equipe Editorial');
+    expect(approved?.assets[0].status).toBe('APPROVED');
+    expect(listCreativeCatalog({ status: 'APPROVED', productType: 'PLANNER' }, store)).toHaveLength(1);
+    expect(listCreativeCatalog({ status: 'REVIEW_REQUIRED' }, store)).toHaveLength(0);
+    expect(() => reviewCreativeBatch(manifest.id, {
+      decision: 'REJECTED', reviewer: 'Equipe Editorial', reason: 'Tentativa de segunda decisão.',
+    }, store)).toThrow('CREATIVE_BATCH_NOT_REVIEWABLE');
+  });
+
+  it('requires a decision, reviewer and review reason', async () => {
+    const store = path.join(root, 'store');
+    const manifest = await storeCreativeBatch({
+      title: 'Ebook teste',
+      productType: 'EBOOK',
+      files: [{ path: source, originalname: 'ebook.pdf', mimetype: 'application/pdf', size: fs.statSync(source).size }],
+    }, store);
+    expect(() => reviewCreativeBatch(manifest.id, { decision: 'PUBLISH', reviewer: 'AA', reason: 'Motivo válido.' }, store))
+      .toThrow('CREATIVE_REVIEW_DECISION_INVALID');
+    expect(() => reviewCreativeBatch(manifest.id, { decision: 'APPROVED', reviewer: '', reason: 'Motivo válido.' }, store))
+      .toThrow('CREATIVE_REVIEWER_REQUIRED');
+    expect(() => reviewCreativeBatch(manifest.id, { decision: 'APPROVED', reviewer: 'AA', reason: 'x' }, store))
+      .toThrow('CREATIVE_REVIEW_REASON_REQUIRED');
+  });
+
 });

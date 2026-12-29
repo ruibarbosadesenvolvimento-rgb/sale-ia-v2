@@ -13,7 +13,7 @@ label{display:block;font-size:13px;color:#c6d1df;margin:12px 0 6px}
 input,select,textarea,button{font:inherit;width:100%;padding:11px;border-radius:8px;border:1px solid #40516a;background:#101a28;color:#f4f7fb}
 textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a7;border:0;font-weight:650;margin-top:14px}button.secondary{background:#34445a;width:auto;padding:8px 12px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.muted{font-size:12px;color:#9aa9bb}.status{padding:10px;border-radius:8px;background:#111b29;white-space:pre-wrap;overflow-wrap:anywhere}
-.batch{border-top:1px solid #304158;padding:14px 0}.asset{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #26374b}
+.batch{border-top:1px solid #304158;padding:14px 0}.asset{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #26374b}.review{border-top:1px solid #40516a;margin-top:12px;padding-top:12px}.review button{width:auto;margin-right:8px}.review textarea{min-height:56px}
 @media(max-width:700px){body{padding:16px}.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -44,7 +44,10 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
 <div id="message" class="status" role="status" aria-live="polite">Aguardando arquivos.</div>
 </section>
 <section class="panel">
-<h2>Produções recebidas</h2>
+<h2>Catálogo e revisão de produções</h2>
+<div class="grid"><div><label for="filterStatus">Status</label><select id="filterStatus"><option value="">Todos</option><option value="REVIEW_REQUIRED">Aguardando revisão</option><option value="APPROVED">Aprovados</option><option value="REJECTED">Rejeitados</option></select></div><div><label for="filterType">Tipo</label><select id="filterType"><option value="">Todos</option><option value="VIDEO">Vídeo</option><option value="IMAGE_SET">Imagens</option><option value="EBOOK">eBook</option><option value="COLORING_BOOK">Livro de colorir</option><option value="PLANNER">Planner</option><option value="BOOK">Livro</option><option value="OTHER">Outro</option></select></div></div>
+<label for="filterQuery">Buscar por título, descrição ou arquivo</label><input id="filterQuery" placeholder="Digite para filtrar">
+<p class="muted">O nome do revisor é informado pelo operador; a chave comprova acesso administrativo, não identidade individual.</p>
 <div id="batches" class="status">Informe a chave e carregue os lotes.</div>
 </section>
 <script>
@@ -59,13 +62,13 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
   try{
    const [statusResponse,batchResponse]=await Promise.all([
     fetch('/api/creative-production/status',{headers:auth()}),
-    fetch('/api/creative-production/batches',{headers:auth()})
+    fetch('/api/creative-production/catalog?'+new URLSearchParams({status:document.getElementById('filterStatus').value,productType:document.getElementById('filterType').value,q:document.getElementById('filterQuery').value}),{headers:auth()})
    ]);
    if(!statusResponse.ok||!batchResponse.ok)throw new Error('Falha de autenticação ou conexão ('+statusResponse.status+'/'+batchResponse.status+').');
    const status=await statusResponse.json();const data=await batchResponse.json();
    batchesEl.textContent='';
-   if(!data.batches.length){batchesEl.textContent='Nenhuma produção recebida ainda.';return}
-   for(const batch of data.batches){
+   if(!data.items.length){batchesEl.textContent='Nenhuma produção encontrada.';return}
+   for(const batch of data.items){
     const card=document.createElement('div');card.className='batch';
     const heading=document.createElement('strong');heading.textContent=batch.title+' — '+batch.productType;
     const meta=document.createElement('p');meta.className='muted';meta.textContent=batch.status+' · '+batch.publicationStatus+' · '+new Date(batch.createdAt).toLocaleString('pt-BR');
@@ -81,12 +84,39 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
      });
      row.append(name,btn);card.append(row);
     }
+    if(batch.review){
+     const audit=document.createElement('p');audit.className='muted';
+     audit.textContent='Revisão: '+batch.review.decision+' · '+batch.review.reviewer+' · '+batch.review.reason;
+     card.append(audit);
+    }
+    if(batch.status==='REVIEW_REQUIRED'){
+     const panel=document.createElement('div');panel.className='review';
+     const reviewer=document.createElement('input');reviewer.placeholder='Nome do revisor';reviewer.maxLength=120;
+     const reason=document.createElement('textarea');reason.placeholder='Justificativa (mínimo 5 caracteres)';reason.maxLength=1000;
+     const approve=document.createElement('button');approve.type='button';approve.textContent='Aprovar';
+     const reject=document.createElement('button');reject.type='button';reject.className='secondary';reject.textContent='Rejeitar';
+     const decide=async decision=>{
+      if(reviewer.value.trim().length<2||reason.value.trim().length<5){say('Informe revisor e justificativa válida.');return}
+      approve.disabled=true;reject.disabled=true;
+      try{
+       const response=await fetch('/api/creative-production/batches/'+encodeURIComponent(batch.id)+'/review',{method:'PATCH',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({decision,reviewer:reviewer.value,reason:reason.value})});
+       const result=await response.json();if(!response.ok)throw new Error(result.error||'Falha ao registrar revisão.');
+       say('Decisão registrada. Publicação permanece desativada.');await load();
+      }catch(error){say(error.message);approve.disabled=false;reject.disabled=false}
+     };
+     approve.addEventListener('click',()=>decide('APPROVED'));
+     reject.addEventListener('click',()=>decide('REJECTED'));
+     panel.append(reviewer,reason,approve,reject);card.append(panel);
+    }
     batchesEl.append(card);
    }
-   say('Conectado. '+data.batches.length+' lote(s) recebido(s). '+(status.publicationEnabled?'':'Publicação permanece desativada.'));
+   say('Conectado. '+data.items.length+' produção(ões) listada(s). '+(status.publicationEnabled?'':'Publicação permanece desativada.'));
   }catch(error){batchesEl.textContent=error.message;say(error.message)}
  }
  document.getElementById('refresh').addEventListener('click',load);
+ document.getElementById('filterStatus').addEventListener('change',load);
+ document.getElementById('filterType').addEventListener('change',load);
+ document.getElementById('filterQuery').addEventListener('keydown',event=>{if(event.key==='Enter')load()});
  document.getElementById('intake').addEventListener('submit',async event=>{
   event.preventDefault();
   if(!keyEl.value.trim()){say('Informe a chave administrativa.');return}
