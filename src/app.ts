@@ -44,6 +44,7 @@ import { handleAffiliateWebhook } from './modules/afiliados-ia/controllers/webho
 import contentGeneratorRoutes from './modules/afiliados-ia/routes/contentGenerator.routes';
 import blogFactoryRoutes from './modules/blogFactory/blogFactory.routes';
 import socialMediaFactoryRoutes from './modules/social-media-factory/social-media-factory.routes';
+import creativeProductionRoutes from './modules/creative-production/creative-production.routes';
 import { socialOAuthCallbackRouter } from './modules/social-media-factory/social-media-factory.oauth';
 
 const app = express();
@@ -70,7 +71,7 @@ app.use((req, res, next) => {
 
 // ForÃƒÆ’Ã‚Â§a UTF-8 nas pÃƒÆ’Ã‚Â¡ginas HTML para evitar mojibake em ambientes Windows/proxies.
 app.use((req, res, next) => {
-  const htmlRoutes = ['/affiliates', '/affiliates/admin', '/affiliates/intelligence', '/editorial', '/sales', '/dashboard', '/dashboard/', '/rb-factory', '/rb-factory-benchmark', '/rb-factory-maintenance', '/rb-factory-commercial', '/mercadolivre', '/mercadolivre/dropshipping', '/social-media-factory', '/factory-ebook', '/blog-factory'];
+  const htmlRoutes = ['/affiliates', '/affiliates/admin', '/affiliates/intelligence', '/editorial', '/sales', '/dashboard', '/dashboard/', '/rb-factory', '/rb-factory-benchmark', '/rb-factory-maintenance', '/rb-factory-commercial', '/mercadolivre', '/mercadolivre/dropshipping', '/social-media-factory', '/factory-ebook', '/blog-factory', '/creative-production'];
   if (htmlRoutes.includes(req.path) || req.path.endsWith('.html')) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
   }
@@ -83,6 +84,7 @@ app.get('/manual', (_req: any, res: any) => res.sendFile('manual.html', { root: 
 app.get('/social-media-factory', (_req, res) => res.sendFile('social-media-factory.html', { root: 'public' }));
 app.get('/factory-ebook', (_req, res) => res.sendFile('factory-ebook.html', { root: 'public' }));
 app.get('/blog-factory', (_req, res) => res.sendFile('blog-factory.html', { root: 'public' }));
+app.get('/creative-production', (_req, res) => res.sendFile('creative-production.html', { root: 'public' }));
 
 app.get('/', (_req, res) => res.redirect(302, '/rb-factory'));
 app.get('/rb-factory', (_req, res) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); res.setHeader('Pragma', 'no-cache'); res.setHeader('Expires', '0'); return res.sendFile('site-factory.html', { root: 'public' }); });
@@ -149,6 +151,7 @@ app.use('/api/afiliados/conteudo', contentGeneratorRoutes);
 app.use('/api/blog-factory', blogFactoryRoutes);
 app.use('/api/social-media-factory/oauth', socialOAuthCallbackRouter);
 app.use('/api/social-media-factory', socialMediaFactoryRoutes);
+app.use('/api/creative-production', creativeProductionRoutes);
 
 // ==========================================
 // MIDDLEWARE DE ERRO (DEVE SER O ÃƒÆ’Ã…Â¡LTIMO)

@@ -1,0 +1,150 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export type CreativeProductType = 'VIDEO' | 'IMAGE_SET' | 'EBOOK' | 'COLORING_BOOK' | 'PLANNER' | 'BOOK' | 'OTHER';
+
+export interface CreativeIntakeFile {
+  path: string;
+  originalname: string;
+  mimetype: string;
+  size: number;
+}
+
+export interface CreativeBatchInput {
+  title: string;
+  productType: CreativeProductType;
+  description?: string;
+  source?: string;
+  files: CreativeIntakeFile[];
+}
+
+export interface CreativeAssetManifest {
+  id: string;
+  originalName: string;
+  storedName: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  status: 'REVIEW_REQUIRED';
+}
+
+export interface CreativeBatchManifest {
+  id: string;
+  title: string;
+  productType: CreativeProductType;
+  description: string;
+  source: string;
+  status: 'REVIEW_REQUIRED';
+  publicationStatus: 'NOT_PUBLISHED';
+  createdAt: string;
+  assets: CreativeAssetManifest[];
+}
+
+const TYPES = new Set<CreativeProductType>(['VIDEO', 'IMAGE_SET', 'EBOOK', 'COLORING_BOOK', 'PLANNER', 'BOOK', 'OTHER']);
+
+export function creativeStorageRoot(): string {
+  return path.resolve(process.env.CREATIVE_PRODUCTION_DIR || path.join(process.cwd(), 'storage', 'creative-production'));
+}
+
+function sha256File(filePath: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function within(parent: string, candidate: string): boolean {
+  const relative = path.relative(parent, candidate);
+  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+export function validateCreativeProductType(value: unknown): value is CreativeProductType {
+  return typeof value === 'string' && TYPES.has(value as CreativeProductType);
+}
+
+export async function storeCreativeBatch(input: CreativeBatchInput, root = creativeStorageRoot()): Promise<CreativeBatchManifest> {
+  const title = String(input.title || '').trim().slice(0, 180);
+  if (!title) throw new Error('CREATIVE_TITLE_REQUIRED');
+  if (!validateCreativeProductType(input.productType)) throw new Error('CREATIVE_PRODUCT_TYPE_INVALID');
+  if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 10) throw new Error('CREATIVE_FILES_COUNT_INVALID');
+
+  const totalBytes = input.files.reduce((sum, file) => sum + Number(file.size || 0), 0);
+  if (totalBytes > 250 * 1024 * 1024) throw new Error('CREATIVE_BATCH_TOO_LARGE');
+
+  fs.mkdirSync(root, { recursive: true });
+  const batchId = crypto.randomUUID();
+  const batchDir = path.join(root, batchId);
+  fs.mkdirSync(batchDir, { recursive: false });
+
+  try {
+    const assets: CreativeAssetManifest[] = input.files.map(file => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const assetId = crypto.randomUUID();
+      const storedName = assetId + ext;
+      const destination = path.join(batchDir, storedName);
+      const source = path.resolve(file.path);
+      if (!fs.existsSync(source) || !fs.statSync(source).isFile()) throw new Error('CREATIVE_UPLOAD_FILE_INVALID');
+      fs.renameSync(source, destination);
+      return {
+        id: assetId,
+        originalName: path.basename(file.originalname).slice(0, 180),
+        storedName,
+        mimeType: String(file.mimetype || 'application/octet-stream').slice(0, 120),
+        size: fs.statSync(destination).size,
+        sha256: sha256File(destination),
+        status: 'REVIEW_REQUIRED',
+      };
+    });
+
+    const manifest: CreativeBatchManifest = {
+      id: batchId,
+      title,
+      productType: input.productType,
+      description: String(input.description || '').trim().slice(0, 2000),
+      source: String(input.source || 'MUSE').trim().slice(0, 40) || 'MUSE',
+      status: 'REVIEW_REQUIRED',
+      publicationStatus: 'NOT_PUBLISHED',
+      createdAt: new Date().toISOString(),
+      assets,
+    };
+    fs.writeFileSync(path.join(batchDir, 'manifest.json'), JSON.stringify(manifest, null, 2), { flag: 'wx' });
+    return manifest;
+  } catch (error) {
+    fs.rmSync(batchDir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+export function listCreativeBatches(root = creativeStorageRoot()): CreativeBatchManifest[] {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && /^[0-9a-f-]{36}$/i.test(entry.name))
+    .map(entry => {
+      try {
+        const manifestPath = path.join(root, entry.name, 'manifest.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as CreativeBatchManifest;
+        return manifest && manifest.id === entry.name ? manifest : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter((item): item is CreativeBatchManifest => Boolean(item))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 100);
+}
+
+export function resolveCreativeAsset(batchId: string, assetId: string, root = creativeStorageRoot()): { filePath: string; asset: CreativeAssetManifest } | null {
+  if (!/^[0-9a-f-]{36}$/i.test(batchId) || !/^[0-9a-f-]{36}$/i.test(assetId)) return null;
+  try {
+    const realRoot = fs.realpathSync(root);
+    const batchDir = fs.realpathSync(path.join(realRoot, batchId));
+    if (!within(realRoot, batchDir)) return null;
+    const manifest = JSON.parse(fs.readFileSync(path.join(batchDir, 'manifest.json'), 'utf8')) as CreativeBatchManifest;
+    if (manifest.id !== batchId || !Array.isArray(manifest.assets)) return null;
+    const asset = manifest.assets.find(item => item.id === assetId);
+    if (!asset || path.basename(asset.storedName) !== asset.storedName) return null;
+    const filePath = fs.realpathSync(path.join(batchDir, asset.storedName));
+    if (!within(batchDir, filePath) || !fs.statSync(filePath).isFile()) return null;
+    return { filePath, asset };
+  } catch {
+    return null;
+  }
+}
