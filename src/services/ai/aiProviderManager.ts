@@ -4,14 +4,15 @@ import { GroqProvider } from './providers/groqProvider';
 import { OllamaProvider } from './providers/ollamaProvider';
 import { QwenProvider } from './providers/qwenProvider';
 import { OpenAIProvider } from './providers/openaiProvider';
+import { MetaMuseProvider } from './providers/metaMuseProvider';
 
-const VALID: AIProviderName[] = ['gemini', 'groq', 'ollama', 'qwen', 'openai'];
+const VALID: AIProviderName[] = ['meta', 'gemini', 'groq', 'ollama', 'qwen', 'openai'];
 export class AIProviderManager {
-  private readonly providers: AIProvider[] = [new GeminiProvider(), new GroqProvider(), new OllamaProvider(), new QwenProvider(), new OpenAIProvider()];
+  private readonly providers: AIProvider[] = [new MetaMuseProvider(), new GeminiProvider(), new GroqProvider(), new OllamaProvider(), new QwenProvider(), new OpenAIProvider()];
   private get configuredOrder(): AIProviderName[] {
-    const configured = process.env.AI_PROVIDER_ORDER || process.env.WEBSITE_AI_PROVIDER_ORDER || 'gemini,groq,ollama,openai';
+    const configured = process.env.AI_PROVIDER_ORDER || process.env.WEBSITE_AI_PROVIDER_ORDER || 'meta,gemini,groq,ollama,openai';
     const order = configured.split(',').map(v => v.trim().toLowerCase() as AIProviderName).filter(name => VALID.includes(name));
-    return order.length ? [...new Set(order)] : ['gemini', 'groq', 'ollama', 'openai'];
+    return order.length ? [...new Set(order)] : ['meta', 'gemini', 'groq', 'ollama', 'openai'];
   }
   getAvailableProviders() {
     return this.providers.map(provider => {
