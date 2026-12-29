@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { adminAuthorization, rateLimit } from '../../middlewares/security';
-import { creativeStorageRoot, listCreativeBatches, resolveCreativeAsset, storeCreativeBatch, validateCreativeFileSignature, validateCreativeProductType, CreativeProductType } from './creative-production.service';
+import { creativeStorageRoot, listCreativeBatches, listCreativeCatalog, reviewCreativeBatch, resolveCreativeAsset, storeCreativeBatch, validateCreativeFileSignature, validateCreativeProductType, CreativeProductType } from './creative-production.service';
 
 const router = Router();
 const incomingRoot = path.join(creativeStorageRoot(), '.incoming');
@@ -59,6 +59,36 @@ router.get('/status', (_req: Request, res: Response) => res.json({
 }));
 
 router.get('/batches', (_req: Request, res: Response) => res.json({ batches: listCreativeBatches() }));
+
+router.get('/catalog', (req: Request, res: Response) => {
+  const status = String(req.query.status || '').trim().toUpperCase();
+  const productType = String(req.query.productType || '').trim().toUpperCase();
+  const query = String(req.query.q || '').trim().slice(0, 120);
+  const allowedStatuses = ['REVIEW_REQUIRED', 'APPROVED', 'REJECTED'];
+  const allowedTypes = ['VIDEO', 'IMAGE_SET', 'EBOOK', 'COLORING_BOOK', 'PLANNER', 'BOOK', 'OTHER'];
+  if (status && !allowedStatuses.includes(status)) return res.status(400).json({ success: false, error: 'CREATIVE_CATALOG_STATUS_INVALID' });
+  if (productType && !allowedTypes.includes(productType)) return res.status(400).json({ success: false, error: 'CREATIVE_CATALOG_TYPE_INVALID' });
+  return res.json({ items: listCreativeCatalog({ status, productType, query }) });
+});
+
+router.patch('/batches/:batchId/review', (req: Request, res: Response) => {
+  try {
+    const batch = reviewCreativeBatch(req.params.batchId, {
+      decision: req.body?.decision,
+      reviewer: req.body?.reviewer,
+      reason: req.body?.reason,
+    });
+    if (!batch) return res.status(404).json({ success: false, error: 'CREATIVE_BATCH_NOT_FOUND' });
+    return res.json({ success: true, batch, publicationStatus: 'NOT_PUBLISHED' });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'CREATIVE_REVIEW_FAILED';
+    if (code === 'CREATIVE_REVIEW_DECISION_INVALID' || code === 'CREATIVE_REVIEWER_REQUIRED' || code === 'CREATIVE_REVIEW_REASON_REQUIRED') {
+      return res.status(400).json({ success: false, error: code });
+    }
+    if (code === 'CREATIVE_BATCH_NOT_REVIEWABLE') return res.status(409).json({ success: false, error: code });
+    return res.status(500).json({ success: false, error: 'CREATIVE_REVIEW_FAILED' });
+  }
+});
 
 router.post('/intake', prepareUploadDirectory, upload.array('files', 10), async (req: Request, res: Response) => {
   const files = (req.files || []) as Express.Multer.File[];
