@@ -26,7 +26,14 @@ export interface CreativeAssetManifest {
   mimeType: string;
   size: number;
   sha256: string;
-  status: 'REVIEW_REQUIRED';
+  status: 'REVIEW_REQUIRED' | 'APPROVED' | 'REJECTED';
+}
+
+export interface CreativeReviewRecord {
+  decision: 'APPROVED' | 'REJECTED';
+  reviewer: string;
+  reason: string;
+  reviewedAt: string;
 }
 
 export interface CreativeBatchManifest {
@@ -35,8 +42,9 @@ export interface CreativeBatchManifest {
   productType: CreativeProductType;
   description: string;
   source: string;
-  status: 'REVIEW_REQUIRED';
+  status: 'REVIEW_REQUIRED' | 'APPROVED' | 'REJECTED';
   publicationStatus: 'NOT_PUBLISHED';
+  review?: CreativeReviewRecord;
   createdAt: string;
   assets: CreativeAssetManifest[];
 }
@@ -159,6 +167,63 @@ export function listCreativeBatches(root = creativeStorageRoot()): CreativeBatch
     .filter((item): item is CreativeBatchManifest => Boolean(item))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 100);
+}
+
+
+export function reviewCreativeBatch(
+  batchId: string,
+  input: { decision: unknown; reviewer: unknown; reason: unknown },
+  root = creativeStorageRoot(),
+): CreativeBatchManifest | null {
+  if (!/^[0-9a-f-]{36}$/i.test(batchId)) return null;
+  const decision = String(input.decision || '').trim().toUpperCase();
+  const reviewer = String(input.reviewer || '').trim().slice(0, 120);
+  const reason = String(input.reason || '').trim().slice(0, 1000);
+  if (decision !== 'APPROVED' && decision !== 'REJECTED') throw new Error('CREATIVE_REVIEW_DECISION_INVALID');
+  if (reviewer.length < 2) throw new Error('CREATIVE_REVIEWER_REQUIRED');
+  if (reason.length < 5) throw new Error('CREATIVE_REVIEW_REASON_REQUIRED');
+
+  try {
+    const realRoot = fs.realpathSync(root);
+    const batchDir = fs.realpathSync(path.join(realRoot, batchId));
+    if (!within(realRoot, batchDir)) return null;
+    const manifestPath = path.join(batchDir, 'manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as CreativeBatchManifest;
+    if (manifest.id !== batchId || manifest.status !== 'REVIEW_REQUIRED') throw new Error('CREATIVE_BATCH_NOT_REVIEWABLE');
+    const updated: CreativeBatchManifest = {
+      ...manifest,
+      status: decision,
+      publicationStatus: 'NOT_PUBLISHED',
+      review: { decision, reviewer, reason, reviewedAt: new Date().toISOString() },
+    };
+    const temporaryPath = path.join(batchDir, '.manifest-' + crypto.randomUUID() + '.tmp');
+    try {
+      fs.writeFileSync(temporaryPath, JSON.stringify(updated, null, 2), { flag: 'wx' });
+      fs.renameSync(temporaryPath, manifestPath);
+    } finally {
+      try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch { /* best-effort temp cleanup */ }
+    }
+    return updated;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'CREATIVE_BATCH_NOT_REVIEWABLE') throw error;
+    return null;
+  }
+}
+
+export function listCreativeCatalog(
+  filters: { status?: string; productType?: string; query?: string } = {},
+  root = creativeStorageRoot(),
+): CreativeBatchManifest[] {
+  const status = String(filters.status || '').trim().toUpperCase();
+  const productType = String(filters.productType || '').trim().toUpperCase();
+  const query = String(filters.query || '').trim().toLocaleLowerCase('pt-BR');
+  return listCreativeBatches(root).filter(batch => {
+    if (status && batch.status !== status) return false;
+    if (productType && batch.productType !== productType) return false;
+    if (query && ![batch.title, batch.description, ...batch.assets.map(asset => asset.originalName)]
+      .some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(query))) return false;
+    return true;
+  });
 }
 
 export function resolveCreativeAsset(batchId: string, assetId: string, root = creativeStorageRoot()): { filePath: string; asset: CreativeAssetManifest } | null {
