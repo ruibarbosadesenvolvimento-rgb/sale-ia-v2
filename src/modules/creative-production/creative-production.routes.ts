@@ -8,7 +8,6 @@ import { creativeStorageRoot, listCreativeBatches, resolveCreativeAsset, storeCr
 
 const router = Router();
 const incomingDir = path.join(creativeStorageRoot(), '.incoming');
-fs.mkdirSync(incomingDir, { recursive: true });
 
 const allowedMimeByExtension: Record<string, string[]> = {
   '.png': ['image/png'], '.jpg': ['image/jpeg'], '.jpeg': ['image/jpeg'], '.webp': ['image/webp'],
@@ -23,7 +22,7 @@ const allowedMimeByExtension: Record<string, string[]> = {
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, callback) => callback(null, incomingDir),
+    destination: (_req, _file, callback) => { try { fs.mkdirSync(incomingDir, { recursive: true }); callback(null, incomingDir); } catch (error) { callback(error as Error, incomingDir); } },
     filename: (_req, file, callback) => callback(null, randomUUID() + path.extname(file.originalname).toLowerCase()),
   }),
   fileFilter: (_req, file, callback) => {
@@ -32,7 +31,7 @@ const upload = multer({
     if (!allowed || !allowed.includes(file.mimetype)) return callback(new Error('CREATIVE_FILE_TYPE_NOT_ALLOWED'));
     callback(null, true);
   },
-  limits: { fileSize: 100 * 1024 * 1024, files: 30, fields: 8, fieldSize: 16 * 1024 },
+  limits: { fileSize: 25 * 1024 * 1024, files: 10, fields: 8, fieldSize: 16 * 1024 },
 });
 
 router.use(adminAuthorization);
@@ -43,8 +42,8 @@ router.get('/status', (_req: Request, res: Response) => res.json({
   provider: 'MUSE_EXTERNAL_HANDOFF',
   status: 'READY_FOR_MANUAL_OR_AGENT_HANDOFF',
   supportedProductTypes: ['VIDEO', 'IMAGE_SET', 'EBOOK', 'COLORING_BOOK', 'PLANNER', 'BOOK', 'OTHER'],
-  maxFilesPerBatch: 30,
-  maxFileSizeBytes: 100 * 1024 * 1024,
+  maxFilesPerBatch: 10,
+  maxFileSizeBytes: 25 * 1024 * 1024,
   maxBatchSizeBytes: 250 * 1024 * 1024,
   publicationEnabled: false,
   note: 'Muse API automation is not assumed. Import receives files produced by Muse and keeps them in review; no external publication occurs.',
@@ -52,7 +51,7 @@ router.get('/status', (_req: Request, res: Response) => res.json({
 
 router.get('/batches', (_req: Request, res: Response) => res.json({ batches: listCreativeBatches() }));
 
-router.post('/intake', upload.array('files', 30), async (req: Request, res: Response) => {
+router.post('/intake', upload.array('files', 10), async (req: Request, res: Response) => {
   const files = (req.files || []) as Express.Multer.File[];
   try {
     if (!files.length) return res.status(400).json({ success: false, error: 'CREATIVE_FILES_REQUIRED' });
