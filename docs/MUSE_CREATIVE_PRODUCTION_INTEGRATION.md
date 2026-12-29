@@ -25,9 +25,9 @@ Multipart fields:
 - `productType`: VIDEO, IMAGE_SET, EBOOK, COLORING_BOOK, PLANNER, BOOK or OTHER.
 - `description`: optional, max 2,000 characters.
 - `source`: optional; defaults to MUSE.
-- `files`: one to 30 files.
+- `files`: one to 10 files.
 
-Allowed formats: PNG, JPG/JPEG, WEBP, MP4, MOV, WEBM, PDF, EPUB, DOCX, XLSX, Markdown, TXT, ZIP, MP3 and WAV. Each file is limited to 100 MiB and each batch to 250 MiB.
+Allowed formats: PNG, JPG/JPEG, WEBP, MP4, MOV, WEBM, PDF, EPUB, DOCX, XLSX, Markdown, TXT, ZIP, MP3 and WAV. Each file is limited to 25 MiB and each batch to 250 MiB.
 
 ## Endpoints
 
