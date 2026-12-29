@@ -3,7 +3,8 @@ export type AIProviderName =
   | 'groq'
   | 'ollama'
   | 'qwen'
-  | 'openai';
+  | 'openai'
+  | 'meta';
 
 export interface AIGenerationResult {
   text: string;
