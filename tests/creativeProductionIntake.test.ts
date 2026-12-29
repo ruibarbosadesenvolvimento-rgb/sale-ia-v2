@@ -68,6 +68,7 @@ describe('Muse creative production intake', () => {
     expect(approved?.status).toBe('APPROVED');
     expect(approved?.publicationStatus).toBe('NOT_PUBLISHED');
     expect(approved?.review?.reviewer).toBe('Equipe Editorial');
+    expect(approved?.assets[0].status).toBe('APPROVED');
     expect(listCreativeCatalog({ status: 'APPROVED', productType: 'PLANNER' }, store)).toHaveLength(1);
     expect(listCreativeCatalog({ status: 'REVIEW_REQUIRED' }, store)).toHaveLength(0);
     expect(() => reviewCreativeBatch(manifest.id, {
