@@ -64,7 +64,7 @@ export async function storeCreativeBatch(input: CreativeBatchInput, root = creat
   const title = String(input.title || '').trim().slice(0, 180);
   if (!title) throw new Error('CREATIVE_TITLE_REQUIRED');
   if (!validateCreativeProductType(input.productType)) throw new Error('CREATIVE_PRODUCT_TYPE_INVALID');
-  if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 30) throw new Error('CREATIVE_FILES_COUNT_INVALID');
+  if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 10) throw new Error('CREATIVE_FILES_COUNT_INVALID');
 
   const totalBytes = input.files.reduce((sum, file) => sum + Number(file.size || 0), 0);
   if (totalBytes > 250 * 1024 * 1024) throw new Error('CREATIVE_BATCH_TOO_LARGE');
