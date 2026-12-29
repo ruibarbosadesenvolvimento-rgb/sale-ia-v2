@@ -72,7 +72,15 @@ export function decryptSocialSecret(value: string): string {
   return Buffer.concat([decipher.update(Buffer.from(bodyB64, 'base64')), decipher.final()]).toString('utf8');
 }
 async function fetchJson(url: string, init?: RequestInit): Promise<any> {
-  const response = await fetch(url, init);
+  let response: Response;
+  try {
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const signal = init?.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+    response = await fetch(url, { ...init, signal });
+  } catch (error) {
+    const reason = error instanceof Error && error.name === 'TimeoutError' ? 'request timed out' : 'request failed';
+    throw new Error(`OAuth provider ${reason}.`);
+  }
   const raw = await response.text();
   let data: any;
   try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: raw.slice(0, 500) }; }
