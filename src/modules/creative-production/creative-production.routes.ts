@@ -1,0 +1,99 @@
+import { Router, Request, Response } from 'express';
+import multer from 'multer';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { adminAuthorization, rateLimit } from '../../middlewares/security';
+import { creativeStorageRoot, listCreativeBatches, resolveCreativeAsset, storeCreativeBatch, validateCreativeProductType, CreativeProductType } from './creative-production.service';
+
+const router = Router();
+const incomingDir = path.join(creativeStorageRoot(), '.incoming');
+fs.mkdirSync(incomingDir, { recursive: true });
+
+const allowedMimeByExtension: Record<string, string[]> = {
+  '.png': ['image/png'], '.jpg': ['image/jpeg'], '.jpeg': ['image/jpeg'], '.webp': ['image/webp'],
+  '.mp4': ['video/mp4'], '.mov': ['video/quicktime'], '.webm': ['video/webm'],
+  '.pdf': ['application/pdf'], '.epub': ['application/epub+zip', 'application/octet-stream'],
+  '.docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream'],
+  '.xlsx': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream'],
+  '.md': ['text/markdown', 'text/plain', 'application/octet-stream'], '.txt': ['text/plain'],
+  '.zip': ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
+  '.mp3': ['audio/mpeg'], '.wav': ['audio/wav', 'audio/x-wav'],
+};
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, callback) => callback(null, incomingDir),
+    filename: (_req, file, callback) => callback(null, randomUUID() + path.extname(file.originalname).toLowerCase()),
+  }),
+  fileFilter: (_req, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const allowed = allowedMimeByExtension[extension];
+    if (!allowed || !allowed.includes(file.mimetype)) return callback(new Error('CREATIVE_FILE_TYPE_NOT_ALLOWED'));
+    callback(null, true);
+  },
+  limits: { fileSize: 100 * 1024 * 1024, files: 30, fields: 8, fieldSize: 16 * 1024 },
+});
+
+router.use(adminAuthorization);
+router.use(rateLimit({ name: 'creative-production', windowMs: 60_000, limit: 20 }));
+
+router.get('/status', (_req: Request, res: Response) => res.json({
+  module: 'creative-production',
+  provider: 'MUSE_EXTERNAL_HANDOFF',
+  status: 'READY_FOR_MANUAL_OR_AGENT_HANDOFF',
+  supportedProductTypes: ['VIDEO', 'IMAGE_SET', 'EBOOK', 'COLORING_BOOK', 'PLANNER', 'BOOK', 'OTHER'],
+  maxFilesPerBatch: 30,
+  maxFileSizeBytes: 100 * 1024 * 1024,
+  maxBatchSizeBytes: 250 * 1024 * 1024,
+  publicationEnabled: false,
+  note: 'Muse API automation is not assumed. Import receives files produced by Muse and keeps them in review; no external publication occurs.',
+}));
+
+router.get('/batches', (_req: Request, res: Response) => res.json({ batches: listCreativeBatches() }));
+
+router.post('/intake', upload.array('files', 30), async (req: Request, res: Response) => {
+  const files = (req.files || []) as Express.Multer.File[];
+  try {
+    if (!files.length) return res.status(400).json({ success: false, error: 'CREATIVE_FILES_REQUIRED' });
+    const title = String(req.body?.title || '').trim();
+    const productType = String(req.body?.productType || '').trim().toUpperCase() as CreativeProductType;
+    if (!title) return res.status(400).json({ success: false, error: 'CREATIVE_TITLE_REQUIRED' });
+    if (!validateCreativeProductType(productType)) return res.status(400).json({ success: false, error: 'CREATIVE_PRODUCT_TYPE_INVALID' });
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    if (totalBytes > 250 * 1024 * 1024) return res.status(413).json({ success: false, error: 'CREATIVE_BATCH_TOO_LARGE' });
+
+    const manifest = await storeCreativeBatch({
+      title,
+      productType,
+      description: String(req.body?.description || ''),
+      source: String(req.body?.source || 'MUSE'),
+      files,
+    });
+    return res.status(201).json({ success: true, batch: manifest, publicationStatus: 'NOT_PUBLISHED' });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'CREATIVE_INTAKE_FAILED' });
+  } finally {
+    for (const file of files) {
+      try { if (fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch { /* best-effort temporary cleanup */ }
+    }
+  }
+});
+
+router.get('/batches/:batchId/assets/:assetId/download', (req: Request, res: Response) => {
+  const resolved = resolveCreativeAsset(req.params.batchId, req.params.assetId);
+  if (!resolved) return res.status(404).json({ success: false, error: 'CREATIVE_ASSET_NOT_FOUND' });
+  res.download(resolved.filePath, resolved.asset.originalName);
+});
+
+router.use((error: any, _req: Request, res: Response, _next: any) => {
+  if (error instanceof multer.MulterError) {
+    const status = error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT' ? 413 : 400;
+    return res.status(status).json({ success: false, error: 'CREATIVE_UPLOAD_REJECTED', code: error.code });
+  }
+  if (error?.message === 'CREATIVE_FILE_TYPE_NOT_ALLOWED') return res.status(415).json({ success: false, error: 'CREATIVE_FILE_TYPE_NOT_ALLOWED' });
+  return res.status(500).json({ success: false, error: 'CREATIVE_UPLOAD_FAILED' });
+});
+
+export default router;
