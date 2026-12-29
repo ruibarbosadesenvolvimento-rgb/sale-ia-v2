@@ -44,7 +44,10 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
 <div id="message" class="status" role="status" aria-live="polite">Aguardando arquivos.</div>
 </section>
 <section class="panel">
-<h2>Produções recebidas</h2>
+<h2>Catálogo e revisão de produções</h2>
+<div class="grid"><div><label for="filterStatus">Status</label><select id="filterStatus"><option value="">Todos</option><option value="REVIEW_REQUIRED">Aguardando revisão</option><option value="APPROVED">Aprovados</option><option value="REJECTED">Rejeitados</option></select></div><div><label for="filterType">Tipo</label><select id="filterType"><option value="">Todos</option><option value="VIDEO">Vídeo</option><option value="IMAGE_SET">Imagens</option><option value="EBOOK">eBook</option><option value="COLORING_BOOK">Livro de colorir</option><option value="PLANNER">Planner</option><option value="BOOK">Livro</option><option value="OTHER">Outro</option></select></div></div>
+<label for="filterQuery">Buscar por título, descrição ou arquivo</label><input id="filterQuery" placeholder="Digite para filtrar">
+<p class="muted">O nome do revisor é informado pelo operador; a chave comprova acesso administrativo, não identidade individual.</p>
 <div id="batches" class="status">Informe a chave e carregue os lotes.</div>
 </section>
 <script>
@@ -59,13 +62,13 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
   try{
    const [statusResponse,batchResponse]=await Promise.all([
     fetch('/api/creative-production/status',{headers:auth()}),
-    fetch('/api/creative-production/batches',{headers:auth()})
+    fetch('/api/creative-production/catalog?'+new URLSearchParams({status:document.getElementById('filterStatus').value,productType:document.getElementById('filterType').value,q:document.getElementById('filterQuery').value}),{headers:auth()})
    ]);
    if(!statusResponse.ok||!batchResponse.ok)throw new Error('Falha de autenticação ou conexão ('+statusResponse.status+'/'+batchResponse.status+').');
    const status=await statusResponse.json();const data=await batchResponse.json();
    batchesEl.textContent='';
-   if(!data.batches.length){batchesEl.textContent='Nenhuma produção recebida ainda.';return}
-   for(const batch of data.batches){
+   if(!data.items.length){batchesEl.textContent='Nenhuma produção encontrada.';return}
+   for(const batch of data.items){
     const card=document.createElement('div');card.className='batch';
     const heading=document.createElement('strong');heading.textContent=batch.title+' — '+batch.productType;
     const meta=document.createElement('p');meta.className='muted';meta.textContent=batch.status+' · '+batch.publicationStatus+' · '+new Date(batch.createdAt).toLocaleString('pt-BR');
@@ -83,10 +86,13 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
     }
     batchesEl.append(card);
    }
-   say('Conectado. '+data.batches.length+' lote(s) recebido(s). '+(status.publicationEnabled?'':'Publicação permanece desativada.'));
+   say('Conectado. '+data.items.length+' produção(ões) listada(s). '+(status.publicationEnabled?'':'Publicação permanece desativada.'));
   }catch(error){batchesEl.textContent=error.message;say(error.message)}
  }
  document.getElementById('refresh').addEventListener('click',load);
+ document.getElementById('filterStatus').addEventListener('change',load);
+ document.getElementById('filterType').addEventListener('change',load);
+ document.getElementById('filterQuery').addEventListener('keydown',event=>{if(event.key==='Enter')load()});
  document.getElementById('intake').addEventListener('submit',async event=>{
   event.preventDefault();
   if(!keyEl.value.trim()){say('Informe a chave administrativa.');return}
