@@ -48,7 +48,7 @@ No tool calling, o modelo apenas solicita a chamada. O SALE-IA-V2 deve validar a
 - Catálogo pesquisável, filtros por tipo/status e revisão com revisor, justificativa e data.
 - Download autenticado dos arquivos.
 - Todos os lotes começam em `REVIEW_REQUIRED`; mesmo aprovados continuam com `publicationStatus=NOT_PUBLISHED`.
-- Playbook de briefing e checklist editorial em `docs/MUSE-CREATIVE-PRODUCTION.md` (verificar caminho na revisão integrada).
+- Playbook de briefing e checklist editorial em `docs/MUSE_CREATIVE_PRODUCTION_PLAYBOOK.md`.
 
 O SALE-IA-V2 agora também possui um provedor de texto opcional Meta Muse Model API no gerenciador central de IA. Ele usa `META_MODEL_API_KEY`, `META_MODEL_API_BASE_URL` e `META_MODEL_MODEL`, com padrão `muse-spark-1.3`; o provedor fica indisponível até a chave própria ser configurada e pode operar como principal ou fallback conforme `AI_PROVIDER_ORDER`. Isso integra geração textual pelo Model API, mas não habilita por si só geração de imagem/vídeo, navegador ou formulários.
 
