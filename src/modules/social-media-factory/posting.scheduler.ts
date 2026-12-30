@@ -84,16 +84,29 @@ export async function generateScheduledBrandDrafts(now = new Date()) {
     const timeIndex = times.indexOf(wall.time);
     if (timeIndex < 0 || !weekdays.includes(wall.weekday) || Number(settings.postsPerDay ?? times.length) <= timeIndex) continue;
     const configuredPlatforms = Array.isArray(settings.platforms) ? settings.platforms.map((value: unknown) => String(value).toUpperCase()) : [];
-    const accounts = brand.workspace.accounts.filter(account => !configuredPlatforms.length || configuredPlatforms.includes(account.platform));
+    const eligibleAccounts = brand.workspace.accounts.filter(account => !configuredPlatforms.length || configuredPlatforms.includes(account.platform));
+    // The UI configures networks, not individual duplicate accounts. Use one
+    // deterministic authorized account per platform and create a draft for
+    // every selected platform at every configured daily time slot.
+    const accountsByPlatform = new Map<string, typeof eligibleAccounts[number]>();
+    for (const account of eligibleAccounts) {
+      if (!accountsByPlatform.has(account.platform)) accountsByPlatform.set(account.platform, account);
+    }
+    const accounts = [...accountsByPlatform.values()];
     if (!accounts.length) continue;
-    const account = accounts[timeIndex % accounts.length];
     const product = brand.products.length ? brand.products[timeIndex % brand.products.length] : null;
     const scheduledFor = new Date(now.getTime() + 60_000);
-    const key = `brand-schedule:${brand.id}:${wall.date}:${wall.time}:${account.id}`;
-    const result = await createPostingDraft({ brandId: brand.id, productId: product?.id, socialAccountId: account.id, idempotencyKey: key, scheduledFor });
-    if (!result.job.post.caption && result.job.status === 'DRAFT') {
-      try { await regeneratePostingDraft(result.job.id); created++; }
-      catch (error: any) { console.warn('[SOCIAL POSTING] scheduled draft generation failed:', String(error?.message || 'AI generation failed').slice(0, 180)); }
+    for (const account of accounts) {
+      const key = `brand-schedule:${brand.id}:${wall.date}:${wall.time}:${account.id}`;
+      try {
+        const result = await createPostingDraft({ brandId: brand.id, productId: product?.id, socialAccountId: account.id, idempotencyKey: key, scheduledFor });
+        if (!result.job.post.caption && result.job.status === 'DRAFT') {
+          await regeneratePostingDraft(result.job.id);
+          created++;
+        }
+      } catch (error: any) {
+        console.warn('[SOCIAL POSTING] scheduled draft generation failed:', String(error?.message || 'AI generation failed').slice(0, 180));
+      }
     }
   }
   return created;
