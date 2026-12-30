@@ -232,6 +232,7 @@ export const gerarLivroComImagensMuse = async (req: Request, res: Response) => {
       'CREATIVE_IMAGE_ASSET_NOT_APPROVED',
       'CREATIVE_IMAGE_ASSET_INVALID',
       'CREATIVE_IMAGE_ASSET_SIZE_INVALID',
+      'CREATIVE_IMAGE_ASSET_CHECKSUM_INVALID',
       'CREATIVE_IMAGE_SELECTION_TOO_LARGE',
     ]);
     const status = clientErrors.has(code) ? (code.includes('NOT_APPROVED') ? 409 : 422) : 500;
