@@ -244,3 +244,53 @@ export function resolveCreativeAsset(batchId: string, assetId: string, root = cr
     return null;
   }
 }
+
+
+export function resolveApprovedCreativeImageAssets(
+  batchId: string,
+  assetIds: unknown[],
+  root = creativeStorageRoot(),
+): string[] {
+  if (!/^[0-9a-f-]{36}$/i.test(batchId) || !Array.isArray(assetIds) ||
+      assetIds.length < 1 || assetIds.length > 50 ||
+      assetIds.some(id => typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) ||
+      new Set(assetIds).size !== assetIds.length) {
+    throw new Error('CREATIVE_IMAGE_SELECTION_INVALID');
+  }
+
+  let manifest: CreativeBatchManifest;
+  try {
+    const realRoot = fs.realpathSync(root);
+    const batchDir = fs.realpathSync(path.join(realRoot, batchId));
+    if (!within(realRoot, batchDir)) throw new Error('CREATIVE_IMAGE_BATCH_INVALID');
+    manifest = JSON.parse(fs.readFileSync(path.join(batchDir, 'manifest.json'), 'utf8')) as CreativeBatchManifest;
+  } catch {
+    throw new Error('CREATIVE_IMAGE_BATCH_INVALID');
+  }
+
+  if (manifest.id !== batchId || manifest.status !== 'APPROVED' ||
+      manifest.productType !== 'IMAGE_SET' || manifest.publicationStatus !== 'NOT_PUBLISHED') {
+    throw new Error('CREATIVE_IMAGE_BATCH_NOT_APPROVED');
+  }
+
+  let totalBytes = 0;
+  const paths = assetIds.map(assetId => {
+    const resolved = resolveCreativeAsset(batchId, assetId, root);
+    if (!resolved || resolved.asset.status !== 'APPROVED') throw new Error('CREATIVE_IMAGE_ASSET_NOT_APPROVED');
+    const extension = path.extname(resolved.asset.originalName).toLowerCase();
+    const expectedMime = extension === '.png' ? 'image/png'
+      : extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg'
+      : extension === '.webp' ? 'image/webp' : '';
+    if (!expectedMime || resolved.asset.mimeType.toLowerCase() !== expectedMime ||
+        !validateCreativeFileSignature(resolved.filePath, resolved.asset.originalName)) {
+      throw new Error('CREATIVE_IMAGE_ASSET_INVALID');
+    }
+    const size = fs.statSync(resolved.filePath).size;
+    if (size < 1 || size > 15 * 1024 * 1024) throw new Error('CREATIVE_IMAGE_ASSET_SIZE_INVALID');
+    totalBytes += size;
+    if (totalBytes > 80 * 1024 * 1024) throw new Error('CREATIVE_IMAGE_SELECTION_TOO_LARGE');
+    return resolved.filePath;
+  });
+
+  return paths;
+}
