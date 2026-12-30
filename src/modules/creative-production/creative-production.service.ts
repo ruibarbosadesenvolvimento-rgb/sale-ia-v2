@@ -279,8 +279,7 @@ export function resolveApprovedCreativeImageAssets(
     if (!resolved || resolved.asset.status !== 'APPROVED') throw new Error('CREATIVE_IMAGE_ASSET_NOT_APPROVED');
     const extension = path.extname(resolved.asset.originalName).toLowerCase();
     const expectedMime = extension === '.png' ? 'image/png'
-      : extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg'
-      : extension === '.webp' ? 'image/webp' : '';
+      : extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg' : '';
     if (!expectedMime || resolved.asset.mimeType.toLowerCase() !== expectedMime ||
         !validateCreativeFileSignature(resolved.filePath, resolved.asset.originalName)) {
       throw new Error('CREATIVE_IMAGE_ASSET_INVALID');
