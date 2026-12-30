@@ -8,7 +8,13 @@ import { execFile } from 'node:child_process';
 
 const prisma = new PrismaClient();
 const PLATFORMS = ['INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'PINTEREST'] as const;
-const DAILY_HOURS = [9, 12, 15, 18];
+export const SOCIAL_DAILY_SLOTS = [
+  { hour: 9, minute: 0 },
+  { hour: 11, minute: 30 },
+  { hour: 14, minute: 0 },
+  { hour: 16, minute: 30 },
+  { hour: 19, minute: 0 },
+] as const;
 
 function parseSettings(workspace: SocialWorkspace): Record<string, any> {
   try { return JSON.parse(workspace.settings || '{}'); } catch { return {}; }
@@ -98,9 +104,12 @@ async function claimRun(workspaceId: string, runDate: string): Promise<boolean> 
     return updated.count > 0;
   }
 }
-function scheduleFor(runDate: string, slot: number, platformIndex: number, timeZone: string): Date {
-  const hour = DAILY_HOURS[slot];
-  const minute = platformIndex * 5;
+export function scheduleFor(runDate: string, slot: number, platformIndex: number, timeZone: string): Date {
+  const base = SOCIAL_DAILY_SLOTS[slot];
+  if (!base) throw new Error('SOCIAL_DAILY_SLOT_INVALID');
+  const totalMinutes = base.minute + Math.max(0, Math.floor(platformIndex)) * 5;
+  const hour = base.hour + Math.floor(totalMinutes / 60);
+  const minute = totalMinutes % 60;
   const now = new Date();
   let target = localDateTimeToUtc(runDate, hour, minute, timeZone);
   if (target.getTime() < now.getTime() + 5 * 60 * 1000) target = localDateTimeToUtc(addLocalDays(runDate, 1), hour, minute, timeZone);
@@ -124,7 +133,7 @@ export async function generateDailySocialContent(workspaceId: string): Promise<{
     const platforms = resolveAutomationPlatforms(settings);
     if (!platforms.length) throw new Error('SOCIAL_AUTO_PUBLISH_PLATFORMS_REQUIRED');
     for (const brand of brands) {
-      const assigned = Array.from({ length: DAILY_HOURS.length }, (_, slot) => platforms.map((platform, platformIndex) => ({ slot, platformIndex, platform }))).flat();
+      const assigned = Array.from({ length: SOCIAL_DAILY_SLOTS.length }, (_, slot) => platforms.map((platform, platformIndex) => ({ slot, platformIndex, platform }))).flat();
       for (let index = 0; index < assigned.length; index++) {
         const task = assigned[index];
         const product = brand.products.length ? brand.products[index % brand.products.length] : null;
@@ -136,7 +145,7 @@ export async function generateDailySocialContent(workspaceId: string): Promise<{
       ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: Number(process.env.AI_PROVIDER_TIMEOUT_MS) || 30000, maxRetries: 0 })
       : null;
     const images: Array<{ imageUrl?: string; videoUrl?: string }> = [];
-    for (let slot = 0; imageClient && slot < DAILY_HOURS.length; slot++) {
+    for (let slot = 0; imageClient && slot < SOCIAL_DAILY_SLOTS.length; slot++) {
       try { images[slot] = await generateImage(imageClient, workspace, theme, runDate, slot); }
       catch (error: any) {
         images[slot] = {};

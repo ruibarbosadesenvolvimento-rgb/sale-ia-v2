@@ -64,7 +64,7 @@ Configure no ambiente do servidor (nunca commitar segredos):
 3. No painel, criar o projeto e usar **Conectar** para cada rede. O fluxo OAuth não exige enviar tokens pelo navegador.
 4. Selecionar a conta de destino quando houver mais de uma Página/canal. Google Business exige o caminho `accounts/{accountId}/locations/{locationId}`; Pinterest exige `boardId`.
 5. Ativar geração automática. Para habilitar publicação automática nas seis redes, a API valida seis contas autorizadas, destinos e configuração de mídia pública.
-6. Ativar `SOCIAL_MEDIA_FACTORY_ENABLED=true` e reiniciar o servidor. A rotina diária cria 30 conteúdos por projeto (5 por rede), em horários locais distribuídos durante o dia.
+6. Ativar `SOCIAL_MEDIA_FACTORY_ENABLED=true` e reiniciar o servidor. A rotina diária cria cinco conteúdos por rede selecionada, em cinco horários locais (09:00, 11:30, 14:00, 16:30 e 19:00); com seis redes selecionadas, são até 30 conteúdos por projeto/dia.
 7. Os conteúdos sem mídia necessária ficam como rascunhos; o YouTube requer vídeo renderizado e TikTok permanece aguardando consentimento explícito por post.
 
 ### Publicação e limites
