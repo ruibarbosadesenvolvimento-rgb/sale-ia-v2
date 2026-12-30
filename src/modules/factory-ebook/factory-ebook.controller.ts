@@ -43,13 +43,14 @@ export const statusFactoryEbook = async (_req: Request, res: Response) => {
   let databaseAvailable = false;
   try { await prisma.$queryRawUnsafe('SELECT 1'); databaseAvailable = true; } catch { databaseAvailable = false; }
   const imageProviderConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const status = !databaseAvailable ? 'DEGRADED' : !imageProviderConfigured ? 'AI_NOT_CONFIGURED' : 'READY_FOR_CONFIGURATION';
+  const status = !databaseAvailable ? 'DEGRADED' : imageProviderConfigured ? 'READY_FOR_CONFIGURATION' : 'READY_WITH_MUSE_ASSETS';
   return res.json({
     sucesso: databaseAvailable,
     module: 'factory-ebook',
     status,
     capabilities: {
       imageGeneration: imageProviderConfigured,
+      museApprovedImageAssembly: true,
       pdfInteriorGeneration: true,
       kdpMetadataPreparation: true,
       directKdpUpload: false,
@@ -57,7 +58,7 @@ export const statusFactoryEbook = async (_req: Request, res: Response) => {
     },
     storage: { outputDirectoryWritable: outputWritable, createdOnFirstGeneration: !outputWritable },
     requirements: [
-      ...(!imageProviderConfigured ? ['GEMINI_API_KEY'] : []),
+      ...(!imageProviderConfigured ? ['GEMINI_API_KEY para geração nativa; opcional se usar imagens Muse aprovadas'] : []),
       ...(!outputWritable ? ['Permissão de escrita em output/factory-ebook'] : []),
       ...(!databaseAvailable ? ['Conectividade com banco de dados'] : []),
     ],
