@@ -79,7 +79,7 @@ export async function generateScheduledBrandDrafts(now = new Date()) {
     const timezone = brand.timezone || brand.workspace.timezone || 'America/Sao_Paulo';
     let wall: ReturnType<typeof wallClockParts>;
     try { wall = wallClockParts(now, timezone); } catch { continue; }
-    const times = Array.isArray(settings.times) ? settings.times.filter((value: unknown) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value))) : [];
+    const times = Array.isArray(settings.times) ? [...new Set(settings.times.filter((value: unknown) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value))))] : [];
     const weekdays = Array.isArray(settings.weekdays) ? settings.weekdays : [1, 2, 3, 4, 5, 6, 7];
     const timeIndex = times.indexOf(wall.time);
     if (timeIndex < 0 || !weekdays.includes(wall.weekday) || Number(settings.postsPerDay ?? times.length) <= timeIndex) continue;
