@@ -102,6 +102,17 @@ describe('Blog Factory AI provider integration', () => {
     }));
   });
 
+  it('blocks approval of an existing draft below the 400-word minimum', async () => {
+    const body = '<p>' + Array.from({ length: 399 }, (_, index) => 'palavra' + index).join(' ') + '</p>';
+    (prisma.blogFactoryArticle.findUnique as jest.Mock).mockResolvedValue({
+      id: 'article-1', title: 'Artigo válido', body, status: 'DRAFT',
+    });
+
+    await expect(service.approveArticle('article-1')).rejects.toThrow('QUALITY_GATE_INCOMPLETE_ARTICLE');
+
+    expect(prisma.blogFactoryArticle.update).not.toHaveBeenCalled();
+  });
+
   it('fails before RSS discovery when automation requests AI but no provider is available', async () => {
     process.env.BLOG_FACTORY_AI_ENABLED = 'true';
     (aiProviderManager.getAvailableProviders as jest.Mock).mockReturnValue([]);
