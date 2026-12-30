@@ -268,7 +268,10 @@ export function resolveApprovedCreativeImageAssets(
     throw new Error('CREATIVE_IMAGE_BATCH_INVALID');
   }
 
-  if (manifest.id !== batchId || manifest.status !== 'APPROVED' ||
+  if (!manifest || typeof manifest !== 'object' || manifest.id !== batchId || !Array.isArray(manifest.assets)) {
+    throw new Error('CREATIVE_IMAGE_BATCH_INVALID');
+  }
+  if (manifest.status !== 'APPROVED' ||
       manifest.productType !== 'IMAGE_SET' || manifest.publicationStatus !== 'NOT_PUBLISHED') {
     throw new Error('CREATIVE_IMAGE_BATCH_NOT_APPROVED');
   }
@@ -280,7 +283,7 @@ export function resolveApprovedCreativeImageAssets(
     const extension = path.extname(resolved.asset.originalName).toLowerCase();
     const expectedMime = extension === '.png' ? 'image/png'
       : extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg' : '';
-    if (!expectedMime || resolved.asset.mimeType.toLowerCase() !== expectedMime ||
+    if (!expectedMime || typeof resolved.asset.mimeType !== 'string' || resolved.asset.mimeType.toLowerCase() !== expectedMime ||
         !validateCreativeFileSignature(resolved.filePath, resolved.asset.originalName)) {
       throw new Error('CREATIVE_IMAGE_ASSET_INVALID');
     }
