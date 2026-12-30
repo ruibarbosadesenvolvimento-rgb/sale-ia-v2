@@ -2,11 +2,10 @@ import { Router, Request, Response } from 'express';
 import OpenAI from 'openai';
 import axios from 'axios';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { adminAuthorization, rateLimit } from '../../middlewares/security';
-import { storeCreativeBatch } from '../creative-production/creative-production.service';
+import { creativeStorageRoot, storeCreativeBatch } from '../creative-production/creative-production.service';
 
 const router = Router();
 const baseURL = () => (process.env.META_MODEL_API_BASE_URL || 'https://api.meta.ai/v1').replace(/\/+$/, '');
@@ -60,7 +59,8 @@ router.post('/images/generate', async (req: Request, res: Response) => {
     const generated = await client.images.generate({ model: 'muse-image-2.0', prompt, n, size, output_format: format as 'webp' | 'png' | 'jpeg', response_format: 'b64_json' });
     const data = generated.data || [];
     if (!data.length || data.some(item => !item.b64_json)) throw new Error('MUSE_IMAGE_RESPONSE_INVALID');
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saleia-muse-image-'));
+    fs.mkdirSync(creativeStorageRoot(), { recursive: true });
+    tempDir = fs.mkdtempSync(path.join(creativeStorageRoot(), '.incoming-muse-image-'));
     const extension = format === 'jpeg' ? '.jpg' : format === 'png' ? '.png' : '.webp';
     const files = data.map((item, index) => {
       const filePath = path.join(tempDir, randomUUID() + extension);
