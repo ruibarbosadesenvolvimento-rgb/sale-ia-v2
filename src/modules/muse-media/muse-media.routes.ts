@@ -119,8 +119,20 @@ router.get('/videos/:videoId/content', async (req: Request, res: Response) => {
   if (!/^video_[A-Za-z0-9_-]+$/.test(req.params.videoId)) return res.status(400).json({ success: false, error: 'MUSE_VIDEO_ID_INVALID' });
   try {
     assertConfigured();
+    const headers = { Authorization: `Bearer ${apiKey()}` };
+    const job = await axios.get(`${baseURL()}/videos/${encodeURIComponent(req.params.videoId)}`, {
+      headers, timeout: 20_000,
+    });
+    const status = String(job.data?.status || '').toLowerCase();
+    if (status !== 'completed') {
+      return res.status(409).json({
+        success: false,
+        error: status === 'failed' ? 'MUSE_VIDEO_GENERATION_FAILED' : 'MUSE_VIDEO_NOT_READY',
+        status: status || 'unknown',
+      });
+    }
     const response = await axios.get(`${baseURL()}/videos/${encodeURIComponent(req.params.videoId)}/content`, {
-      headers: { Authorization: `Bearer ${apiKey()}` }, responseType: 'stream', timeout: 60_000,
+      headers, responseType: 'stream', timeout: 60_000,
     });
     res.setHeader('Content-Type', 'video/mp4');
     res.setHeader('Content-Disposition', `attachment; filename="${req.params.videoId}.mp4"`);
