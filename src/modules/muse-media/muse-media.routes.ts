@@ -57,7 +57,7 @@ router.post('/images/generate', async (req: Request, res: Response) => {
   try {
     assertConfigured();
     const client = new OpenAI({ apiKey: apiKey(), baseURL: baseURL(), timeout: 120_000, maxRetries: 0 });
-    const generated = await client.images.generate({ model: 'muse-image-2.0', prompt, n, size, output_format: format, response_format: 'b64_json' });
+    const generated = await client.images.generate({ model: 'muse-image-2.0', prompt, n, size, output_format: format as 'webp' | 'png' | 'jpeg', response_format: 'b64_json' });
     const data = generated.data || [];
     if (!data.length || data.some(item => !item.b64_json)) throw new Error('MUSE_IMAGE_RESPONSE_INVALID');
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saleia-muse-image-'));
