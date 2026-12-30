@@ -41,7 +41,7 @@ A Factory eBooks pode montar um PDF usando imagens geradas pela API Muse Image 2
 2. No catálogo da Fábrica Criativa, revise o lote IMAGE_SET e aprove somente imagens adequadas ao livro.
 3. Copie o ID do lote e os IDs dos arquivos aprovados exibidos no catálogo.
 4. Na página /factory-ebook, informe o ID do lote, título, tema e um ID de imagem por linha, na ordem das páginas.
-5. O endpoint POST /api/factory-ebook/livro/gerar-com-imagens-muse exige que o lote esteja APPROVED, seja IMAGE_SET, e que todos os arquivos selecionados estejam aprovados e tenham assinatura/MIME PNG ou JPEG válidos.
+5. O endpoint POST /api/factory-ebook/livro/gerar-com-imagens-muse exige que o lote esteja APPROVED, seja IMAGE_SET, e que todos os arquivos selecionados estejam aprovados, tenham assinatura/MIME PNG ou JPEG válidos e mantenham o SHA-256 original.
 6. O módulo copia os arquivos validados para o armazenamento privado de imagens do eBook e gera o PDF. O manifesto do PDF registra o lote e os IDs de origem para rastreabilidade.
 7. Baixe e revise todas as páginas antes de considerar o material pronto para KDP.
 
