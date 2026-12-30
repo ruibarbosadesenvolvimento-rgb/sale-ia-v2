@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { adminAuthorization, rateLimit } from '../../middlewares/security';
-import { creativeStorageRoot, storeCreativeBatch } from '../creative-production/creative-production.service';
+import { storeCreativeBatch } from '../creative-production/creative-production.service';
 
 const router = Router();
 const baseURL = () => (process.env.META_MODEL_API_BASE_URL || 'https://api.meta.ai/v1').replace(/\/+$/, '');
