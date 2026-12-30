@@ -25,6 +25,20 @@
 <div id="generated" class="status muted"></div>
 </section>
 <section class="panel"><h2>Biblioteca de livros gerados</h2><div id="books" class="muted">Conecte-se e atualize a biblioteca.</div></section>
+<section class="panel"><h2>Montar eBook com imagens aprovadas do Muse</h2>
+<p class="note">Use imagens do catálogo da Fábrica Criativa somente depois de aprovar o lote e os arquivos. O SALE-IA-V2 copia as imagens aprovadas para a biblioteca privada do eBook e monta o PDF; não gera novas imagens nem cobra uma nova geração nesta etapa.</p>
+<div class="grid">
+<div><label for="museEbookBatchId">ID do lote aprovado na Fábrica Criativa</label><input id="museEbookBatchId" placeholder="UUID do lote IMAGE_SET"></div>
+<div><label for="museEbookTitle">Título do livro</label><input id="museEbookTitle" maxlength="200" placeholder="Título do eBook"></div>
+<div><label for="museEbookTheme">Tema</label><input id="museEbookTheme" maxlength="120" placeholder="Tema do livro"></div>
+<div><label for="museEbookAuthor">Autor</label><input id="museEbookAuthor" maxlength="120" value="RB Factory"></div>
+<div><label for="museEbookPages">Número de páginas com imagem</label><input id="museEbookPages" type="number" min="1" max="50" value="1"></div>
+<div><label for="museEbookSize">Formato</label><select id="museEbookSize"><option value="8.5x11">8.5 x 11 polegadas</option><option value="6x9">6 x 9 polegadas</option><option value="8x10">8 x 10 polegadas</option></select></div>
+</div>
+<label for="museEbookAssetIds">IDs dos arquivos de imagem aprovados (um por linha, na ordem das páginas)</label><textarea id="museEbookAssetIds" placeholder="UUID da imagem 1&#10;UUID da imagem 2"></textarea>
+<button id="museEbookBuild" onclick="buildMuseEbook()">Montar PDF com imagens Muse aprovadas</button>
+<div id="museEbookResult" class="status muted" role="status">Informe o lote e os IDs dos arquivos aprovados.</div>
+</section>
 <section class="panel"><h2>Preparação comercial Amazon KDP</h2><p class="muted">Gera metadados e texto-base a partir dos dados informados. Não consulta vendas atuais nem publica na Amazon.</p><div class="grid"><div><label for="kdpTitle">Título</label><input id="kdpTitle"></div><div><label for="kdpSubtitle">Subtítulo</label><input id="kdpSubtitle"></div><div><label for="kdpTheme">Tema</label><input id="kdpTheme"></div><div><label for="kdpPages">Páginas</label><input id="kdpPages" type="number" min="1" max="500" value="10"></div></div><button onclick="prepareKdp()">Gerar metadados KDP</button><pre id="kdpResult" class="status muted"></pre></section>
 <section class="panel"><h2>Calendário de divulgação de 30 dias</h2><div class="grid"><div><label for="socialTitle">Título do livro</label><input id="socialTitle"></div><div><label for="socialTheme">Tema</label><input id="socialTheme"></div><div><label for="workspaceId">ID do projeto Social Media Factory</label><input id="workspaceId" placeholder="Copie o ID em Projetos conectados"></div></div><button onclick="makeCalendar()">Gerar calendário</button><button class="secondary" onclick="importCalendar()">Criar 30 rascunhos no Social Media Factory</button><div id="calendar" class="status muted"></div></section>
 </div>
@@ -37,6 +51,25 @@ function message(value,kind='muted'){ $('status').className='status '+kind;$('st
 async function connect(){key=$('adminKey').value.trim();if(!key)return message('Informe a chave administrativa.','error');try{await loadBooks();$('app').hidden=false;message('Conectado.','success')}catch(e){message('Falha na conexão: '+e.message,'error')}}
 async function loadBooks(){const data=await api('/livro/listar');const books=data.livros||[];$('books').innerHTML=books.length?books.map(book=>'<div class="item"><strong>'+esc(book.titulo)+'</strong><div class="muted">'+esc(book.tema||'')+' · '+esc(book.paginas||'')+' páginas · '+esc(book.status||'')+'</div>'+(book.downloadEndpoint?'<a href="/api/factory-ebook'+esc(book.downloadEndpoint)+'" target="_blank" rel="noopener">Baixar PDF</a>':'<span class="muted">Arquivo não disponível</span>')+'</div>').join(''):'Nenhum livro gerado ainda.';return books}
 async function generateBook(){const button=$('generate');if(button.disabled)return;const title=$('title').value.trim(),theme=$('theme').value.trim(),pages=Number($('pages').value);if(!title||!theme)return $('generated').textContent='Informe título e tema.';if(!Number.isInteger(pages)||pages<1||pages>50)return $('generated').textContent='Use entre 1 e 50 páginas por geração.';button.disabled=true;button.textContent='Gerando — aguarde...';$('generated').className='status muted';$('generated').textContent='Gerando ilustrações com IA e montando o PDF. Não feche esta página.';try{const data=await api('/livro/gerar-completo',{method:'POST',body:JSON.stringify({titulo:title,tema:theme,autor:$('author').value,tamanho:$('size').value,capaDura:$('cover').value==='true',numeroPaginas:pages})});if(!data.sucesso)throw Error(data.erro||'Geração não concluída');const file=data.dados?.arquivoPDF||data.dados?.metadata?.arquivoPDF;$('generated').className='status success';$('generated').innerHTML='Livro gerado. '+(data.dados?.downloadEndpoint?'<a href="/api/factory-ebook'+esc(data.dados.downloadEndpoint)+'" target="_blank" rel="noopener">Baixar PDF</a>':esc(file||''));$('kdpTitle').value=title;$('kdpTheme').value=theme;$('kdpPages').value=pages;$('socialTitle').value=title;$('socialTheme').value=theme;await loadBooks()}catch(e){$('generated').className='status error';$('generated').textContent='Falha: '+e.message}finally{button.disabled=false;button.textContent='Gerar imagens e PDF'}}
+$('museEbookAssetIds').addEventListener('input',()=>{const count=$('museEbookAssetIds').value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean).length;if(count>=1&&count<=50)$('museEbookPages').value=count});
+async function buildMuseEbook(){
+ const button=$('museEbookBuild'),result=$('museEbookResult');
+ const assetIds=$('museEbookAssetIds').value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ const titulo=$('museEbookTitle').value.trim(),tema=$('museEbookTheme').value.trim(),creativeBatchId=$('museEbookBatchId').value.trim(),numeroPaginas=Number($('museEbookPages').value);
+ if(!creativeBatchId||!titulo||!tema)return result.textContent='Informe o lote aprovado, título e tema.';
+ if(!assetIds.length||assetIds.length>50||assetIds.length!==numeroPaginas)return result.textContent='Informe de 1 a 50 IDs de imagem, um por linha, e mantenha a quantidade igual ao número de páginas.';
+ if(button.disabled)return;button.disabled=true;button.textContent='Montando PDF...';result.textContent='Validando lote aprovado e montando o PDF. Aguarde...';
+ try{
+  const data=await api('/livro/gerar-com-imagens-muse',{method:'POST',body:JSON.stringify({creativeBatchId,assetIds,titulo,tema,autor:$('museEbookAuthor').value,tamanho:$('museEbookSize').value,numeroPaginas})});
+  if(!data.sucesso)throw Error(data.erro||'Geração não concluída');
+  const endpoint=data.dados?.downloadEndpoint;
+  result.className='status success';
+  result.textContent='PDF montado com '+data.imagensGeradas+' imagens aprovadas do Muse. Fonte: lote '+data.sourceCreativeBatchId+'. ';
+  if(endpoint){const link=document.createElement('a');link.href='/api/factory-ebook'+endpoint;link.target='_blank';link.rel='noopener';link.textContent='Baixar PDF';result.append(link)}
+  await loadBooks();
+ }catch(error){result.className='status error';result.textContent='Falha: '+error.message}
+ finally{button.disabled=false;button.textContent='Montar PDF com imagens Muse aprovadas'}
+}
 async function prepareKdp(){try{const data=await api('/amazon/preparar-upload',{method:'POST',body:JSON.stringify({metadataLivro:{titulo:$('kdpTitle').value,subtitulo:$('kdpSubtitle').value,tema:$('kdpTheme').value,paginas:Number($('kdpPages').value),tamanho:$('size').value,capa:$('cover').value==='true'?'Capa dura':'Capa comum'}})});$('kdpResult').textContent=JSON.stringify(data.dados,null,2)}catch(e){$('kdpResult').textContent='Falha: '+e.message}}
 async function importCalendar(){try{const workspaceId=$('workspaceId').value.trim();if(!workspaceId)throw Error('Informe o ID do projeto Social Media Factory.');const data=await api('/social/importar-calendario',{method:'POST',body:JSON.stringify({workspaceId,metadataLivro:{titulo:$('socialTitle').value,tema:$('socialTheme').value}})});$('calendar').textContent=data.criados+' rascunhos criados no Social Media Factory. Revise e agende cada publicação.'}catch(e){$('calendar').textContent='Falha na importação: '+e.message}}
 async function makeCalendar(){try{const data=await api('/social/calendario',{method:'POST',body:JSON.stringify({metadataLivro:{titulo:$('socialTitle').value,tema:$('socialTheme').value}})});$('calendar').innerHTML=(data.dados||[]).map(item=>'<div class="item"><strong>Dia '+esc(item.dia)+' · '+esc(item.plataforma)+'</strong><div>'+esc(item.hook)+'</div><p>'+esc(item.legenda)+'</p><div class="muted">'+esc(item.hashtags)+'</div></div>').join('')}catch(e){$('calendar').textContent='Falha: '+e.message}}
