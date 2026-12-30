@@ -45,6 +45,7 @@ import contentGeneratorRoutes from './modules/afiliados-ia/routes/contentGenerat
 import blogFactoryRoutes from './modules/blogFactory/blogFactory.routes';
 import socialMediaFactoryRoutes from './modules/social-media-factory/social-media-factory.routes';
 import creativeProductionRoutes from './modules/creative-production/creative-production.routes';
+import museMediaRoutes from './modules/muse-media/muse-media.routes';
 import { socialOAuthCallbackRouter } from './modules/social-media-factory/social-media-factory.oauth';
 
 const app = express();
@@ -152,6 +153,7 @@ app.use('/api/blog-factory', blogFactoryRoutes);
 app.use('/api/social-media-factory/oauth', socialOAuthCallbackRouter);
 app.use('/api/social-media-factory', socialMediaFactoryRoutes);
 app.use('/api/creative-production', creativeProductionRoutes);
+app.use('/api/muse-media', museMediaRoutes);
 
 // ==========================================
 // MIDDLEWARE DE ERRO (DEVE SER O ÃƒÆ’Ã…Â¡LTIMO)

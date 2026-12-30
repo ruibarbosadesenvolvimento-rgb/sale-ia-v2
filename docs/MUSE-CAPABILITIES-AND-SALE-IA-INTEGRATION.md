@@ -98,3 +98,46 @@ Não ativar ações externas enquanto não existirem hospedagem definitiva, arma
 - https://dev.meta.ai/docs/overview
 - https://dev.meta.ai/docs/tool-calling
 - https://dev.meta.ai/docs/cookbook/tool-function-calling
+
+
+## 9. Muse Image 2 e Muse Video 2 integrados por API
+
+A partir desta revisão, o SALE-IA-V2 expõe endpoints administrativos protegidos em `/api/muse-media`:
+- `GET /status`: configuração, modelos e estimativas de custo.
+- `POST /images/generate`: gera 1 a 4 imagens com `muse-image-2.0`, guarda os arquivos em lote privado `IMAGE_SET` e cria revisão `REVIEW_REQUIRED`.
+- `POST /videos`: cria job assíncrono com `muse-video-2.0`.
+- `GET /videos/:videoId`: consulta status do job.
+- `GET /videos/:videoId/content`: baixa o MP4 quando o job estiver concluído.
+
+Configuração:
+- `META_MODEL_API_KEY`: chave Bearer própria da Meta Model API.
+- `META_MODEL_API_BASE_URL=https://api.meta.ai/v1`.
+- `MUSE_MEDIA_GENERATION_ENABLED=false`: permanece desligado por padrão. Ativar somente depois de configurar orçamento e consentimento.
+- Cada solicitação exige `confirmSpend: true` e `maxCostUsd` igual ou superior à estimativa. Estimativas atuais documentadas: US$ 0,01 por imagem e US$ 0,08 por segundo de vídeo; confirmar preços vigentes antes de produção.
+
+Exemplo de geração de imagem (a chamada só é aceita com confirmação explícita de custo):
+```json
+{
+  "title": "Poços Brindes - campanha",
+  "prompt": "Foto comercial fiel à caneca de porcelana de referência...",
+  "n": 2,
+  "size": "1024x1024",
+  "output_format": "webp",
+  "confirmSpend": true,
+  "maxCostUsd": 0.02
+}
+```
+
+Exemplo de criação de vídeo de 8 segundos:
+```json
+{
+  "title": "Poços Brindes - vídeo vertical",
+  "prompt": "Apresentação comercial do produto de referência...",
+  "duration": 8,
+  "ratio": "9:16",
+  "confirmSpend": true,
+  "maxCostUsd": 0.64
+}
+```
+
+As imagens geradas são armazenadas privadamente para revisão. Vídeos permanecem como jobs na Meta até serem baixados pelo endpoint autenticado e importados ao catálogo. Nenhum endpoint publica em rede social ou marketplace. As rotas exigem autenticação administrativa e rate limit.
