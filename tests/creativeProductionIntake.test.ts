@@ -113,6 +113,26 @@ describe('Muse creative production intake', () => {
     expect(fs.existsSync(resolved[0])).toBe(true);
   });
 
+  it('rejects an approved Muse image if its stored content changes after intake', async () => {
+    const store = path.join(root, 'store');
+    const imagePath = path.join(root, 'muse-page.png');
+    fs.writeFileSync(imagePath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]));
+    const batch = await storeCreativeBatch({
+      title: 'Página alterada após importação',
+      productType: 'IMAGE_SET',
+      files: [{ path: imagePath, originalname: 'pagina.png', mimetype: 'image/png', size: fs.statSync(imagePath).size }],
+    }, store);
+    reviewCreativeBatch(batch.id, {
+      decision: 'APPROVED', reviewer: 'Equipe Editorial', reason: 'Aprovação antes do teste de integridade.',
+    }, store);
+    const stored = resolveCreativeAsset(batch.id, batch.assets[0].id, store);
+    expect(stored).not.toBeNull();
+    fs.appendFileSync(stored!.filePath, Buffer.from('tampered'));
+
+    expect(() => resolveApprovedCreativeImageAssets(batch.id, [batch.assets[0].id], store))
+      .toThrow('CREATIVE_IMAGE_ASSET_CHECKSUM_INVALID');
+  });
+
   it('rejects Muse image files whose signature does not match the image extension', async () => {
     const store = path.join(root, 'store');
     const fakeImage = path.join(root, 'fake.png');
