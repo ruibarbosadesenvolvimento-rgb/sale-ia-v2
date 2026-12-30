@@ -30,6 +30,34 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
 <button class="secondary" id="refresh">Verificar conexão e carregar lotes</button>
 </section>
 <section class="panel">
+<h2>Gerar diretamente com Muse Image 2 e Muse Video 2</h2>
+<p class="muted">Requer META_MODEL_API_KEY e MUSE_MEDIA_GENERATION_ENABLED=true no servidor. Cada geração exige confirmação individual de custo. Os valores exibidos são estimativas; confira a tabela de preços da Meta antes de habilitar o serviço.</p>
+<div id="museApiStatus" class="status">Verifique a conexão administrativa para consultar a disponibilidade.</div>
+<div class="grid">
+<div>
+<h3>Imagem — Muse Image 2</h3>
+<label for="museImageTitle">Nome do lote</label><input id="museImageTitle" maxlength="180" value="Poços Brindes — imagens de campanha">
+<label for="museImagePrompt">Briefing da imagem</label><textarea id="museImagePrompt" maxlength="12000" placeholder="Descreva a imagem, o produto real, enquadramento, cenário e texto permitido."></textarea>
+<div class="grid"><div><label for="museImageCount">Quantidade</label><select id="museImageCount"><option value="1">1 imagem</option><option value="2">2 imagens</option><option value="3">3 imagens</option><option value="4">4 imagens</option></select></div><div><label for="museImageSize">Resolução</label><select id="museImageSize"><option value="1024x1024">1024 × 1024</option><option value="1024x1536">1024 × 1536</option><option value="1536x1024">1536 × 1024</option></select></div></div>
+<label><input id="museImageConfirm" type="checkbox" style="width:auto"> Confirmo a geração paga desta solicitação.</label>
+<button id="museGenerateImage" type="button">Gerar imagens</button>
+<div id="museImageResult" class="status" role="status">As imagens geradas serão salvas no catálogo privado como aguardando revisão.</div>
+</div>
+<div>
+<h3>Vídeo — Muse Video 2</h3>
+<label for="museVideoTitle">Nome do projeto</label><input id="museVideoTitle" maxlength="180" value="Poços Brindes — vídeo comercial">
+<label for="museVideoPrompt">Briefing do vídeo</label><textarea id="museVideoPrompt" maxlength="12000" placeholder="Descreva cenas, movimentos de câmera, áudio, produto e mensagem."></textarea>
+<div class="grid"><div><label for="museVideoDuration">Duração</label><select id="museVideoDuration"><option value="4">4 segundos</option><option value="8" selected>8 segundos</option><option value="10">10 segundos</option><option value="15">15 segundos</option><option value="30">30 segundos</option></select></div><div><label for="museVideoRatio">Formato</label><select id="museVideoRatio"><option value="9:16">Vertical 9:16</option><option value="16:9">Horizontal 16:9</option><option value="1:1">Quadrado 1:1</option><option value="4:3">4:3</option><option value="3:4">3:4</option><option value="21:9">21:9</option></select></div></div>
+<label><input id="museVideoConfirm" type="checkbox" style="width:auto"> Confirmo a geração paga desta solicitação.</label>
+<button id="museGenerateVideo" type="button">Criar vídeo</button>
+<div id="museVideoResult" class="status" role="status">O vídeo é processado de forma assíncrona pela Meta.</div>
+<button id="museCheckVideo" class="secondary" type="button" disabled>Consultar status do vídeo</button>
+<button id="museDownloadVideo" class="secondary" type="button" disabled>Baixar MP4 concluído</button>
+</div>
+</div>
+<p class="muted">Nenhuma geração é iniciada automaticamente. Vídeos só podem ser baixados após a Meta informar status completed. Depois do download, importe o MP4 na seção abaixo para revisão e armazenamento privado.</p>
+</section>
+<section class="panel">
 <h2>Importar produção do Muse</h2>
 <form id="intake">
 <div class="grid">
@@ -57,9 +85,103 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
  const batchesEl=document.getElementById('batches');
  const auth=()=>({'x-sale-ia-admin-key':keyEl.value.trim()});
  const say=(value)=>{message.textContent=typeof value==='string'?value:JSON.stringify(value,null,2)};
+ let museImageRate=0.01;
+ let museVideoRate=0.08;
+ let museVideoId='';
+ async function museApi(path,options={}){
+  const response=await fetch('/api/muse-media'+path,{...options,headers:{...auth(),...(options.headers||{})}});
+  const data=await response.json().catch(()=>({error:'Resposta inválida da API Muse.'}));
+  if(!response.ok)throw new Error(data.error||'Falha na API Muse ('+response.status+').');
+  return data;
+ }
+ async function refreshMuseStatus(){
+  const target=document.getElementById('museApiStatus');
+  if(!keyEl.value.trim()){target.textContent='Informe a chave administrativa.';return}
+  try{
+   const data=await museApi('/status');
+   museImageRate=Number(data.imageEstimatedUsd)||0.01;
+   museVideoRate=Number(data.videoEstimatedUsdPerSecond)||0.08;
+   target.textContent='Muse API: '+(data.enabled?'habilitada':'desabilitada')+' · Chave configurada: '+(data.configured?'sim':'não')+' · Imagem: US$ '+museImageRate.toFixed(3)+' por imagem · Vídeo: US$ '+museVideoRate.toFixed(3)+' por segundo · Publicação externa: não.';
+  }catch(error){target.textContent='Não foi possível consultar a API Muse: '+error.message}
+ }
+ function setBusy(button,busy,label){
+  button.disabled=busy;
+  if(busy)button.dataset.originalLabel=button.textContent;
+  button.textContent=busy?label:(button.dataset.originalLabel||button.textContent);
+ }
+ async function generateMuseImages(){
+  const button=document.getElementById('museGenerateImage');
+  const result=document.getElementById('museImageResult');
+  const prompt=document.getElementById('museImagePrompt').value.trim();
+  const n=Number(document.getElementById('museImageCount').value);
+  const estimated=Number((n*museImageRate).toFixed(4));
+  if(!prompt){result.textContent='Informe o briefing da imagem.';return}
+  if(!document.getElementById('museImageConfirm').checked){result.textContent='Marque a confirmação de custo antes de gerar.';return}
+  setBusy(button,true,'Gerando...');
+  result.textContent='Solicitando geração ao Muse. Aguarde...';
+  try{
+   const data=await museApi('/images/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('museImageTitle').value,prompt,n,size:document.getElementById('museImageSize').value,output_format:'webp',confirmSpend:true,maxCostUsd:estimated})});
+   result.textContent='Lote criado: '+data.batch.id+' · '+data.batch.assets.length+' arquivo(s) · custo estimado US$ '+Number(data.estimatedUsd).toFixed(3)+' · status '+data.batch.status+' · não publicado. Atualize o catálogo para revisar e baixar.';
+   document.getElementById('museImageConfirm').checked=false;
+   await load();
+  }catch(error){result.textContent='Falha: '+error.message}
+  finally{setBusy(button,false)}
+ }
+ async function createMuseVideo(){
+  const button=document.getElementById('museGenerateVideo');
+  const result=document.getElementById('museVideoResult');
+  const prompt=document.getElementById('museVideoPrompt').value.trim();
+  const duration=Number(document.getElementById('museVideoDuration').value);
+  const estimated=Number((duration*museVideoRate).toFixed(4));
+  if(!prompt){result.textContent='Informe o briefing do vídeo.';return}
+  if(!document.getElementById('museVideoConfirm').checked){result.textContent='Marque a confirmação de custo antes de gerar.';return}
+  setBusy(button,true,'Enviando...');
+  result.textContent='Criando job de vídeo na Meta...';
+  try{
+   const data=await museApi('/videos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('museVideoTitle').value,prompt,duration,ratio:document.getElementById('museVideoRatio').value,confirmSpend:true,maxCostUsd:estimated})});
+   museVideoId=data.job.id;
+   document.getElementById('museCheckVideo').disabled=false;
+   document.getElementById('museDownloadVideo').disabled=true;
+   document.getElementById('museVideoConfirm').checked=false;
+   result.textContent='Job '+museVideoId+' criado · custo estimado US$ '+Number(data.estimatedUsd).toFixed(2)+' · status '+(data.job.status||'queued')+'. Consulte o status até concluir.';
+  }catch(error){result.textContent='Falha: '+error.message}
+  finally{setBusy(button,false)}
+ }
+ async function checkMuseVideo(){
+  const result=document.getElementById('museVideoResult');
+  if(!museVideoId){result.textContent='Nenhum job de vídeo nesta sessão.';return}
+  try{
+   const data=await museApi('/videos/'+encodeURIComponent(museVideoId));
+   const status=String(data.job.status||'unknown').toLowerCase();
+   result.textContent='Job '+museVideoId+' · status '+status+(status==='completed'?' · pronto para download.':status==='failed'?' · a Meta informou falha.':' · ainda em processamento.');
+   document.getElementById('museDownloadVideo').disabled=status!=='completed';
+  }catch(error){result.textContent='Falha ao consultar status: '+error.message}
+ }
+ async function downloadMuseVideo(){
+  const result=document.getElementById('museVideoResult');
+  if(!museVideoId)return;
+  const button=document.getElementById('museDownloadVideo');
+  setBusy(button,true,'Baixando...');
+  try{
+   const response=await fetch('/api/muse-media/videos/'+encodeURIComponent(museVideoId)+'/content',{headers:auth()});
+   const data=response.ok?null:await response.json().catch(()=>({error:'Falha no download.'}));
+   if(!response.ok)throw new Error(data.error||'Download recusado ('+response.status+').');
+   const blob=await response.blob();
+   const url=URL.createObjectURL(blob);
+   const link=document.createElement('a');link.href=url;link.download=museVideoId+'.mp4';link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+   result.textContent='MP4 baixado. Importe-o na seção “Importar produção do Muse” para revisão e armazenamento privado.';
+  }catch(error){result.textContent='Falha no download: '+error.message}
+  finally{setBusy(button,false)}
+ }
+ document.getElementById('museGenerateImage').addEventListener('click',generateMuseImages);
+ document.getElementById('museGenerateVideo').addEventListener('click',createMuseVideo);
+ document.getElementById('museCheckVideo').addEventListener('click',checkMuseVideo);
+ document.getElementById('museDownloadVideo').addEventListener('click',downloadMuseVideo);
  async function load(){
   if(!keyEl.value.trim()){batchesEl.textContent='Informe a chave administrativa.';return}
   try{
+   await refreshMuseStatus();
    const [statusResponse,batchResponse]=await Promise.all([
     fetch('/api/creative-production/status',{headers:auth()}),
     fetch('/api/creative-production/catalog?'+new URLSearchParams({status:document.getElementById('filterStatus').value,productType:document.getElementById('filterType').value,q:document.getElementById('filterQuery').value}),{headers:auth()})
