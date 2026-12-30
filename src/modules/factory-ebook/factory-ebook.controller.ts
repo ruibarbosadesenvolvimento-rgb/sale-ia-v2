@@ -183,11 +183,15 @@ export const gerarLivroComImagensMuse = async (req: Request, res: Response) => {
     }
 
     const sourcePaths = resolveApprovedCreativeImageAssets(batchId, assetIds);
-    const imageDir = path.resolve(process.cwd(), 'output', 'factory-ebook', 'imagens');
+    const outputRoot = path.resolve(process.cwd(), 'output', 'factory-ebook');
+    const imageDir = path.join(outputRoot, 'imagens');
     fs.mkdirSync(imageDir, { recursive: true });
+    const realOutputRoot = fs.realpathSync(outputRoot);
+    const realImageDir = fs.realpathSync(imageDir);
+    if (realImageDir !== path.join(realOutputRoot, 'imagens')) throw new Error('FACTORY_EBOOK_IMAGE_PATH_INVALID');
     for (const sourcePath of sourcePaths) {
       const extension = path.extname(sourcePath).toLowerCase();
-      const destination = path.join(imageDir, 'muse-' + randomUUID() + extension);
+      const destination = path.join(realImageDir, 'muse-' + randomUUID() + extension);
       fs.copyFileSync(sourcePath, destination, fs.constants.COPYFILE_EXCL);
       copiedPaths.push(destination);
     }
