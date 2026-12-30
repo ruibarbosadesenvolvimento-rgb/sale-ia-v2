@@ -68,7 +68,7 @@ describe('Blog Factory AI provider integration', () => {
   });
 
   it('generates a human-review draft through the central provider manager', async () => {
-    const body = '<p>' + 'Conteúdo editorial original e fundamentado. '.repeat(20) + '</p>';
+    const body = '<p>' + 'Conteúdo editorial original e fundamentado. '.repeat(100) + '</p>';
     (aiProviderManager.generateWithMetadata as jest.Mock).mockResolvedValue({
       text: JSON.stringify({ title: 'Artigo de teste', excerpt: 'Resumo', body, category: 'Tecnologia' }),
       provider: 'gemini', model: 'gemini-3.8-flash', fallback: true,
@@ -83,6 +83,22 @@ describe('Blog Factory AI provider integration', () => {
     expect(article.qualityNotes).toContain('gemini/gemini-3.8-flash (fallback)');
     expect(prisma.blogFactoryTopic.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'topic-1' }, data: { status: 'ARTICLE_CREATED' },
+    }));
+  });
+
+  it('rejects an article with fewer than 400 words even when the HTML is long', async () => {
+    const shortBody = '<p>' + Array.from({ length: 399 }, (_, index) => 'palavra' + index).join(' ') + '</p>';
+    (aiProviderManager.generateWithMetadata as jest.Mock).mockResolvedValue({
+      text: JSON.stringify({ title: 'Artigo curto', excerpt: 'Resumo', body: shortBody }),
+      provider: 'gemini', model: 'gemini-3.8-flash', fallback: false,
+    });
+
+    await expect(service.generateArticle('topic-1')).rejects.toThrow('QUALITY_GATE_ARTICLE_TOO_SHORT');
+
+    expect(prisma.blogFactoryArticle.create).not.toHaveBeenCalled();
+    expect(prisma.blogFactoryTopic.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: 'topic-1', status: 'GENERATING_ARTICLE' },
+      data: { status: 'DISCOVERED' },
     }));
   });
 
