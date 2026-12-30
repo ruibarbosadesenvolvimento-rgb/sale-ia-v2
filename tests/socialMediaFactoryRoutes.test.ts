@@ -17,6 +17,9 @@ describe('RB-Factory-Social-Media routes', () => {
     const response = await request(app).get('/social-media-factory');
     expect(response.status).toBe(200);
     expect(response.text).toContain('Social Media Factory IA');
+    expect(response.text).toContain('5 conteúdos por dia em cada canal selecionado');
+    expect(response.text).toContain('09:00,11:30,14:00,16:30,19:00');
+    expect(response.text).toContain('postsPerDay:5');
   });
 
   it('rejects protected API requests without the administrative key', async () => {

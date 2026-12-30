@@ -57,6 +57,15 @@ All routes below are mounted under `/api/social-media-factory/posting` and inher
 
 Delete endpoints deactivate records instead of deleting them. Manual metric records require a source and are never generated or claimed as provider data by the engine.
 
+## Daily brand schedule
+
+- `publicationSettings.times` defines the five local wall-clock slots configured in the Social Media Factory panel.
+- At each configured slot, the scheduler creates one draft for every selected platform with an eligible authorized account; it no longer rotates a single platform through the time slots.
+- When a workspace has multiple eligible accounts for the same platform, the earliest-created account is selected deterministically to avoid duplicate network drafts.
+- Five configured slots therefore produce five drafts per selected network per day (up to 30 per brand when all six supported networks are selected).
+- Draft generation is idempotent per brand, local date, slot and social account. A provider/AI failure for one account is logged and does not stop other selected networks.
+- These are drafts only. Existing human approval, OAuth, TikTok consent, queue and delivery-reconciliation controls remain in force.
+
 ## Operational limitations
 
 - Metrics optimization uses recorded engagement snapshots; there is no new provider metrics-ingestion integration in this phase. Without enough observations, angle selection rotates and reports that basis.
