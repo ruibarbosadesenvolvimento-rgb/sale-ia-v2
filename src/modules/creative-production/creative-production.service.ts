@@ -277,7 +277,7 @@ export function resolveApprovedCreativeImageAssets(
   }
 
   let totalBytes = 0;
-  const paths = assetIds.map(assetId => {
+  const paths = (assetIds as string[]).map(assetId => {
     const resolved = resolveCreativeAsset(batchId, assetId, root);
     if (!resolved || resolved.asset.status !== 'APPROVED') throw new Error('CREATIVE_IMAGE_ASSET_NOT_APPROVED');
     const extension = path.extname(resolved.asset.originalName).toLowerCase();
