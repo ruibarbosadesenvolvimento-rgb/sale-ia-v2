@@ -289,6 +289,10 @@ export function resolveApprovedCreativeImageAssets(
     }
     const size = fs.statSync(resolved.filePath).size;
     if (size < 1 || size > 15 * 1024 * 1024) throw new Error('CREATIVE_IMAGE_ASSET_SIZE_INVALID');
+    const checksum = crypto.createHash('sha256').update(fs.readFileSync(resolved.filePath)).digest('hex');
+    if (typeof resolved.asset.sha256 !== 'string' || checksum !== resolved.asset.sha256) {
+      throw new Error('CREATIVE_IMAGE_ASSET_CHECKSUM_INVALID');
+    }
     totalBytes += size;
     if (totalBytes > 80 * 1024 * 1024) throw new Error('CREATIVE_IMAGE_SELECTION_TOO_LARGE');
     return resolved.filePath;
