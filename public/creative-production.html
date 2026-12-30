@@ -120,7 +120,7 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
   setBusy(button,true,'Gerando...');
   result.textContent='Solicitando geração ao Muse. Aguarde...';
   try{
-   const data=await museApi('/images/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('museImageTitle').value,prompt,n,size:document.getElementById('museImageSize').value,output_format:'webp',confirmSpend:true,maxCostUsd:estimated})});
+   const data=await museApi('/images/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('museImageTitle').value,prompt,n,size:document.getElementById('museImageSize').value,output_format:'png',confirmSpend:true,maxCostUsd:estimated})});
    result.textContent='Lote criado: '+data.batch.id+' · '+data.batch.assets.length+' arquivo(s) · custo estimado US$ '+Number(data.estimatedUsd).toFixed(3)+' · status '+data.batch.status+' · não publicado. Atualize o catálogo para revisar e baixar.';
    document.getElementById('museImageConfirm').checked=false;
    await load();
@@ -193,11 +193,11 @@ textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#2457a
    for(const batch of data.items){
     const card=document.createElement('div');card.className='batch';
     const heading=document.createElement('strong');heading.textContent=batch.title+' — '+batch.productType;
-    const meta=document.createElement('p');meta.className='muted';meta.textContent=batch.status+' · '+batch.publicationStatus+' · '+new Date(batch.createdAt).toLocaleString('pt-BR');
+    const meta=document.createElement('p');meta.className='muted';meta.textContent=batch.status+' · '+batch.publicationStatus+' · Lote ID: '+batch.id+' · '+new Date(batch.createdAt).toLocaleString('pt-BR');
     card.append(heading,meta);
     for(const asset of batch.assets){
      const row=document.createElement('div');row.className='asset';
-     const name=document.createElement('span');name.textContent=asset.originalName+' ('+Math.ceil(asset.size/1024)+' KB)';
+     const name=document.createElement('span');name.textContent=asset.originalName+' ('+Math.ceil(asset.size/1024)+' KB) · ID: '+asset.id;
      const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='Baixar';
      btn.addEventListener('click',async()=>{
       const response=await fetch('/api/creative-production/batches/'+encodeURIComponent(batch.id)+'/assets/'+encodeURIComponent(asset.id)+'/download',{headers:auth()});

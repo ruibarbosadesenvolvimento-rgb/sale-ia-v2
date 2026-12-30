@@ -2,13 +2,14 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { AmazonExpertService } from './services/amazon-expert.service';
 import { PDFGeneratorService } from './services/pdf-generator.service';
 import { GeminiImageService } from './services/gemini-image.service';
 import { AmazonUploadAssistant } from './services/amazon-upload.service';
 import { SocialPublisherService } from './services/social-publisher.service';
 import { cleanupGeneratedEbookImages } from './services/generated-image-cleanup.service';
+import { resolveApprovedCreativeImageAssets } from '../creative-production/creative-production.service';
 
 const prisma = new PrismaClient();
 const amazonExpert = new AmazonExpertService();
@@ -42,13 +43,14 @@ export const statusFactoryEbook = async (_req: Request, res: Response) => {
   let databaseAvailable = false;
   try { await prisma.$queryRawUnsafe('SELECT 1'); databaseAvailable = true; } catch { databaseAvailable = false; }
   const imageProviderConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const status = !databaseAvailable ? 'DEGRADED' : !imageProviderConfigured ? 'AI_NOT_CONFIGURED' : 'READY_FOR_CONFIGURATION';
+  const status = !databaseAvailable ? 'DEGRADED' : imageProviderConfigured ? 'READY_FOR_CONFIGURATION' : 'READY_WITH_MUSE_ASSETS';
   return res.json({
     sucesso: databaseAvailable,
     module: 'factory-ebook',
     status,
     capabilities: {
       imageGeneration: imageProviderConfigured,
+      museApprovedImageAssembly: true,
       pdfInteriorGeneration: true,
       kdpMetadataPreparation: true,
       directKdpUpload: false,
@@ -56,7 +58,7 @@ export const statusFactoryEbook = async (_req: Request, res: Response) => {
     },
     storage: { outputDirectoryWritable: outputWritable, createdOnFirstGeneration: !outputWritable },
     requirements: [
-      ...(!imageProviderConfigured ? ['GEMINI_API_KEY'] : []),
+      ...(!imageProviderConfigured ? ['GEMINI_API_KEY para geração nativa; opcional se usar imagens Muse aprovadas'] : []),
       ...(!outputWritable ? ['Permissão de escrita em output/factory-ebook'] : []),
       ...(!databaseAvailable ? ['Conectividade com banco de dados'] : []),
     ],
@@ -161,6 +163,81 @@ export const gerarLivroCompleto = async (req: Request, res: Response) => {
     cleanupGeneratedEbookImages(generatedImagePaths);
     console.error('[Factory Ebook] Complete book error:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
     return res.status(500).json({ sucesso: false, erro: 'FACTORY_EBOOK_COMPLETE_FAILED' });
+  }
+};
+
+export const gerarLivroComImagensMuse = async (req: Request, res: Response) => {
+  const copiedPaths: string[] = [];
+  try {
+    const config = req.body;
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+      return res.status(400).json({ sucesso: false, erro: 'Configuracao invalida' });
+    }
+    const titulo = text(config.titulo, 200);
+    const tema = text(config.tema, 120);
+    const batchId = text(config.creativeBatchId, 80);
+    const assetIds = Array.isArray(config.assetIds) ? config.assetIds.map((id: unknown) => text(id, 80)) : [];
+    const numeroPaginas = Number(config.numeroPaginas ?? assetIds.length);
+    if (!titulo || !tema || !batchId) return res.status(400).json({ sucesso: false, erro: 'BOOK_TITLE_THEME_AND_MUSE_BATCH_REQUIRED' });
+    if (!Number.isInteger(numeroPaginas) || numeroPaginas < 1 || numeroPaginas > 50 || assetIds.length !== numeroPaginas) {
+      return res.status(400).json({ sucesso: false, erro: 'MUSE_IMAGE_COUNT_MUST_MATCH_BOOK_PAGES' });
+    }
+
+    const sourcePaths = resolveApprovedCreativeImageAssets(batchId, assetIds);
+    const outputRoot = path.resolve(process.cwd(), 'output', 'factory-ebook');
+    const imageDir = path.join(outputRoot, 'imagens');
+    fs.mkdirSync(imageDir, { recursive: true });
+    const realOutputRoot = fs.realpathSync(outputRoot);
+    const realImageDir = fs.realpathSync(imageDir);
+    if (realImageDir !== path.join(realOutputRoot, 'imagens')) throw new Error('FACTORY_EBOOK_IMAGE_PATH_INVALID');
+    for (const sourcePath of sourcePaths) {
+      const extension = path.extname(sourcePath).toLowerCase();
+      const destination = path.join(realImageDir, 'muse-' + randomUUID() + extension);
+      fs.copyFileSync(sourcePath, destination, fs.constants.COPYFILE_EXCL);
+      copiedPaths.push(destination);
+    }
+
+    const result: any = await pdfGenerator.gerarLivroColorir({
+      titulo,
+      tema,
+      autor: text(config.autor, 120) || 'RB Factory',
+      subtitulo: text(config.subtitulo, 300),
+      tamanho: ['8.5x11', '6x9', '8x10'].includes(config.tamanho) ? config.tamanho : '8.5x11',
+      capaDura: config.capaDura === true,
+      numeroPaginas,
+      imagens: copiedPaths,
+      promptsImagem: Array.from({ length: numeroPaginas }, (_, index) => tema + ' — página ' + (index + 1)),
+      sourceCreativeBatchId: batchId,
+      sourceCreativeAssetIds: assetIds,
+    });
+    if (!result?.sucesso) {
+      cleanupGeneratedEbookImages(copiedPaths);
+      return res.status(422).json({ sucesso: false, erro: result?.erro || 'FACTORY_EBOOK_MUSE_PDF_FAILED' });
+    }
+    return res.status(201).json({
+      sucesso: true,
+      etapa: 'pdf',
+      dados: publicPdfPayload(result),
+      imagensGeradas: copiedPaths.length,
+      sourceCreativeBatchId: batchId,
+      sourceReviewStatus: 'APPROVED',
+    });
+  } catch (error: unknown) {
+    cleanupGeneratedEbookImages(copiedPaths);
+    const code = error instanceof Error ? error.message : 'FACTORY_EBOOK_MUSE_IMPORT_FAILED';
+    const clientErrors = new Set([
+      'CREATIVE_IMAGE_SELECTION_INVALID',
+      'CREATIVE_IMAGE_BATCH_INVALID',
+      'CREATIVE_IMAGE_BATCH_NOT_APPROVED',
+      'CREATIVE_IMAGE_ASSET_NOT_APPROVED',
+      'CREATIVE_IMAGE_ASSET_INVALID',
+      'CREATIVE_IMAGE_ASSET_SIZE_INVALID',
+      'CREATIVE_IMAGE_ASSET_CHECKSUM_INVALID',
+      'CREATIVE_IMAGE_SELECTION_TOO_LARGE',
+    ]);
+    const status = clientErrors.has(code) ? (code.includes('NOT_APPROVED') ? 409 : 422) : 500;
+    console.error('[Factory Ebook] Muse image import error:', code);
+    return res.status(status).json({ sucesso: false, erro: code });
   }
 };
 

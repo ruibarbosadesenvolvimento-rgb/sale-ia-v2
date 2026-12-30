@@ -16,6 +16,8 @@ type EbookConfig = {
   imagens?: EbookImage[];
   promptsImagem?: string[];
   coverPath?: string;
+  sourceCreativeBatchId?: string;
+  sourceCreativeAssetIds?: string[];
 };
 
 const OUTPUT_DIR = path.resolve(process.cwd(), 'output', 'factory-ebook');
@@ -143,6 +145,8 @@ export class PDFGeneratorService {
             arquivoCapaSeparado: validatedCoverPath,
             arquivoPDF: pdfPath,
             promptsImagem: prompts,
+            sourceCreativeBatchId: typeof config.sourceCreativeBatchId === 'string' ? config.sourceCreativeBatchId.slice(0, 80) : null,
+            sourceCreativeAssetIds: Array.isArray(config.sourceCreativeAssetIds) ? config.sourceCreativeAssetIds.filter((id): id is string => typeof id === 'string').slice(0, 50) : [],
             checklist: [
               'PDF de miolo gerado pelo pipeline',
               allImagesPresent ? 'Todas as páginas receberam imagens validadas' : 'Algumas páginas ainda usam briefing/prompts',
