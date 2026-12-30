@@ -4,7 +4,7 @@ import { prisma } from '../mercadoLivre/lib/prisma';
 import { aiProviderManager } from '../../services/ai/aiProviderManager';
 import { sendWordPressDraft, publishWordPressPost } from './wordpressPublisher';
 const MAX_FEEDS = 20;
-const ARTICLE_MIN_LENGTH = 500;
+const ARTICLE_MIN_WORDS = 400;
 
 function slugify(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -231,7 +231,8 @@ export class BlogFactoryService {
       const title = String(generated.title || topic.title).trim().slice(0, 300);
       const excerpt = String(generated.excerpt || topic.summary).trim().slice(0, 1000);
       const body = sanitizeEditorialHtml(String(generated.body || ''));
-      if (body.replace(/<[^>]*>/g, ' ').trim().length < ARTICLE_MIN_LENGTH) throw new Error('QUALITY_GATE_ARTICLE_TOO_SHORT');
+      const articleWordCount = body.replace(/<[^>]*>/g, ' ').replace(/&[a-z0-9#]+;/gi, ' ').trim().split(/\\s+/).filter(Boolean).length;
+      if (articleWordCount < ARTICLE_MIN_WORDS) throw new Error('QUALITY_GATE_ARTICLE_TOO_SHORT');
       const baseSlug = slugify(title);
       let slug = baseSlug;
       for (let suffix = 2; await prisma.blogFactoryArticle.findUnique({ where: { slug } }); suffix++) slug = baseSlug.slice(0, 80) + '-' + suffix;
