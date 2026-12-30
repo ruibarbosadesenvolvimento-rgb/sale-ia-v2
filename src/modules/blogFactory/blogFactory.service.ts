@@ -12,7 +12,7 @@ function slugify(value: string): string {
 }
 function countEditorialWords(input: string): number {
   const text = String(input || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z0-9#]+;/gi, ' ');
-  return (text.match(/[\\p{L}\\p{N}]+(?:['’][\\p{L}\\p{N}]+)*/gu) || []).length;
+  return (text.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []).length;
 }
 function sanitizeEditorialHtml(input: string): string {
   let html = input
