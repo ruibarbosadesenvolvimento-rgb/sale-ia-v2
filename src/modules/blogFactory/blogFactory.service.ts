@@ -231,7 +231,7 @@ export class BlogFactoryService {
       const title = String(generated.title || topic.title).trim().slice(0, 300);
       const excerpt = String(generated.excerpt || topic.summary).trim().slice(0, 1000);
       const body = sanitizeEditorialHtml(String(generated.body || ''));
-      const articleWordCount = body.replace(/<[^>]*>/g, ' ').replace(/&[a-z0-9#]+;/gi, ' ').trim().split(/\s+/).filter(Boolean).length;
+      const articleWordCount = (body.replace(/<[^>]*>/g, ' ').replace(/&[a-z0-9#]+;/gi, ' ').match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []).length;
       if (articleWordCount < ARTICLE_MIN_WORDS) throw new Error('QUALITY_GATE_ARTICLE_TOO_SHORT');
       const baseSlug = slugify(title);
       let slug = baseSlug;
