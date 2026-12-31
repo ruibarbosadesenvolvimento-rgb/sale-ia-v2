@@ -6,6 +6,16 @@ import { runDailySocialAutomation } from './social-media-factory.automation';
 const prisma = new PrismaClient();
 let started = false;
 
+const flagEnabled = (value: unknown) => String(value || '').toLowerCase() === 'true';
+
+export function shouldStartLegacySocialMediaFactoryScheduler(env: NodeJS.ProcessEnv = process.env): boolean {
+  const legacyEnabled = flagEnabled(env.SOCIAL_MEDIA_FACTORY_ENABLED);
+  const postingEngineActive = flagEnabled(env.SOCIAL_POSTING_ENGINE_ENABLED) &&
+    flagEnabled(env.SOCIAL_POSTING_SCHEDULER_ENABLED) &&
+    flagEnabled(env.SOCIAL_POSTING_WORKER_ENABLED);
+  return legacyEnabled && !postingEngineActive;
+}
+
 export function startSocialMediaFactoryScheduler() {
   if (started) return;
   started = true;
