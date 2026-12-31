@@ -21,7 +21,8 @@ No ambiente do servidor:
 - `BLOG_FACTORY_MAX_ARTICLES_PER_CYCLE=3`: limite por ciclo (1–10).
 - `BLOG_FACTORY_WORDPRESS_URL=https://seu-dominio`
 - `BLOG_FACTORY_WORDPRESS_USERNAME` e `BLOG_FACTORY_WORDPRESS_APP_PASSWORD`: usuário WordPress e Application Password.
-- Configure ao menos um provedor de IA suportado pelo `aiProviderManager`.
+- Configure ao menos um provedor de IA suportado pelo `aiProviderManager`. Para usar Meta Muse Spark como primeira opção, configure `META_MODEL_API_KEY` e mantenha `meta` no início de `AI_PROVIDER_ORDER`; a sessão do Muse para Windows não substitui essa chave de API.
+- O gate de qualidade exige no mínimo 400 palavras no corpo do artigo; o prompt solicita aproximadamente 600 palavras. Artigos abaixo do limite não são salvos e o tópico volta para DISCOVERED.
 
 Aplique migrations e gere o cliente Prisma antes de iniciar o backend.
 

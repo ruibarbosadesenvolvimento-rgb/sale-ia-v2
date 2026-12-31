@@ -4,11 +4,15 @@ import { prisma } from '../mercadoLivre/lib/prisma';
 import { aiProviderManager } from '../../services/ai/aiProviderManager';
 import { sendWordPressDraft, publishWordPressPost } from './wordpressPublisher';
 const MAX_FEEDS = 20;
-const ARTICLE_MIN_LENGTH = 500;
+const ARTICLE_MIN_WORDS = 400;
 
 function slugify(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90) || 'artigo';
+}
+function countEditorialWords(input: string): number {
+  const text = String(input || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z0-9#]+;/gi, ' ');
+  return (text.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []).length;
 }
 function sanitizeEditorialHtml(input: string): string {
   let html = input
@@ -231,7 +235,8 @@ export class BlogFactoryService {
       const title = String(generated.title || topic.title).trim().slice(0, 300);
       const excerpt = String(generated.excerpt || topic.summary).trim().slice(0, 1000);
       const body = sanitizeEditorialHtml(String(generated.body || ''));
-      if (body.replace(/<[^>]*>/g, ' ').trim().length < ARTICLE_MIN_LENGTH) throw new Error('QUALITY_GATE_ARTICLE_TOO_SHORT');
+      const articleWordCount = countEditorialWords(body);
+      if (articleWordCount < ARTICLE_MIN_WORDS) throw new Error('QUALITY_GATE_ARTICLE_TOO_SHORT');
       const baseSlug = slugify(title);
       let slug = baseSlug;
       for (let suffix = 2; await prisma.blogFactoryArticle.findUnique({ where: { slug } }); suffix++) slug = baseSlug.slice(0, 80) + '-' + suffix;
@@ -278,7 +283,7 @@ export class BlogFactoryService {
     const article = await prisma.blogFactoryArticle.findUnique({ where: { id } });
     if (!article) throw new Error('ARTICLE_NOT_FOUND');
     if (article.status !== 'DRAFT') throw new Error('ARTICLE_ALREADY_REVIEWED');
-    if (article.title.trim().length < 10 || article.body.replace(/<[^>]*>/g, ' ').trim().length < ARTICLE_MIN_LENGTH) {
+    if (article.title.trim().length < 10 || countEditorialWords(article.body) < ARTICLE_MIN_WORDS) {
       throw new Error('QUALITY_GATE_INCOMPLETE_ARTICLE');
     }
     return prisma.blogFactoryArticle.update({
