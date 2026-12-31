@@ -47,6 +47,12 @@ A Factory eBooks pode montar um PDF usando imagens geradas pela API Muse Image 2
 
 Esta etapa não gera imagens novas, não cria custos adicionais na API Muse e não publica na Amazon. A geração original continua sujeita à chave Meta, ao feature flag MUSE_MEDIA_GENERATION_ENABLED=true e à confirmação de custo por solicitação.
 
+## Cálculo de dimensões da capa completa KDP
+
+A rota autenticada POST /amazon/capa/calcular-dimensoes calcula as dimensões de uma capa paperback contínua (contracapa + lombada + frente), com sangria de 0,125 polegada. Entrada JSON: trimSize (6x9, 8x10 ou 8.5x11), pageCount (24–828) e paperType (BW_WHITE, BW_CREAM ou COLOR). A resposta inclui largura/altura em polegadas e milímetros, largura da lombada e se o texto da lombada é permitido (80 páginas ou mais).
+
+Multiplicadores usados: branco 0,002252 pol/página; creme 0,0025 pol/página; colorido 0,002347 pol/página. A rota é apenas uma calculadora de especificação: não cria a arte nem o PDF final. Antes do upload, confirmar a configuração exata no Cover Calculator oficial da KDP, pois a disponibilidade de formato/papel varia por marketplace e opção de impressão.
+
 ## Limites que não podem ser confundidos com entrega concluída
 
 - O módulo gera PDF de miolo; não calcula automaticamente a lombada nem gera um arquivo de capa completa pronto para impressão KDP.

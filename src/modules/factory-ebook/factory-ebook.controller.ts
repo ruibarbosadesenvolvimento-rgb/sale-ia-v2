@@ -10,6 +10,7 @@ import { AmazonUploadAssistant } from './services/amazon-upload.service';
 import { SocialPublisherService } from './services/social-publisher.service';
 import { cleanupGeneratedEbookImages } from './services/generated-image-cleanup.service';
 import { resolveApprovedCreativeImageAssets } from '../creative-production/creative-production.service';
+import { calculateKdpPaperbackCover, KdpCoverInput } from './services/kdp-cover-calculator.service';
 
 const prisma = new PrismaClient();
 const amazonExpert = new AmazonExpertService();
@@ -35,6 +36,28 @@ function publicPdfPayload(result: any) {
   };
 }
 
+
+export const calcularCapaKdp = async (req: Request, res: Response) => {
+  try {
+    const body = req.body as Partial<KdpCoverInput>;
+    const result = calculateKdpPaperbackCover({
+      trimSize: body?.trimSize as KdpCoverInput['trimSize'],
+      pageCount: Number(body?.pageCount),
+      paperType: body?.paperType as KdpCoverInput['paperType'],
+    });
+    return res.json({ sucesso: true, dados: result });
+  } catch (error: unknown) {
+    const code = error instanceof Error ? error.message : 'KDP_COVER_CALCULATION_FAILED';
+    const clientErrors = new Set([
+      'KDP_COVER_TRIM_SIZE_UNSUPPORTED',
+      'KDP_COVER_PAPER_TYPE_UNSUPPORTED',
+      'KDP_COVER_PAGE_COUNT_INVALID',
+    ]);
+    if (clientErrors.has(code)) return res.status(400).json({ sucesso: false, erro: code });
+    console.error('[Factory Ebook] KDP cover calculation failed:', code);
+    return res.status(500).json({ sucesso: false, erro: 'KDP_COVER_CALCULATION_FAILED' });
+  }
+};
 
 export const statusFactoryEbook = async (_req: Request, res: Response) => {
   const outputDir = path.resolve(process.cwd(), 'output', 'factory-ebook');
